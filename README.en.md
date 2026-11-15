@@ -12,8 +12,7 @@ imozuru digs into an unfamiliar field, following leads until it reaches the orig
 The fork retains the research workflow and Python scripts, and adapts installation, invocation, and tool guidance for Codex.
 It applies ideas from information-seeking research in library and information science, such as Bates's berrypicking, Ellis's model of information-seeking behaviour, and Kuhlthau's Information Search Process.
 
-An AI judges better in a field once it has collected that field's explicit knowledge and know-how.
-Gathering the explicit knowledge and know-how written in original sources, as material for the AI's judgement, has been imozuru's role from the start.
+The skill collects knowledge and know-how from original sources as material for the AI and the user to assess. This fork has not established an improvement in judgement through a comparative evaluation.
 The 2.0 major update puts the weight on what people read.
 It adds a detailed report that explains the field at the reader's level, and a dashboard that shows every investigation on one page.
 Changes by version are listed in [CHANGELOG.md](CHANGELOG.md) (in Japanese).
@@ -22,11 +21,13 @@ The name comes from *imozuru-shiki* (芋づる式), the Japanese idiom for thing
 
 > **Language note**: The skill's instructions (`SKILL.md`), the messages from its scripts, and the labels on the extract page are in Japanese. Upstream trials used Japanese requests. This fork has not yet verified an end-to-end Codex research session.
 
-## How it differs from existing AI research methods
+## Implementation and verification in this fork
 
-Ask an LLM to "look into" something without a skill, and it tends to read the top few search results and return a summary.
-A summary is quick to read, but the details users need for their own judgement tend to drop out.
-And while users don't know the field's terms they can't choose good search words, so the search ends up staying within the words they first thought of.
+Codex instructions and configuration are in [skills/imozuru](skills/imozuru), with optional autosave in [autosave.py](skills/imozuru/scripts/autosave.py). The repository also includes source retrieval, quote matching, reports, dashboards, and [tests](tests). These include work inherited from upstream; the feature list does not claim that every feature was developed in this fork.
+
+This README update checked the instructions, scripts, and test layout. It did not execute a complete Codex research/watch session or external retrieval tests. Script tests and an agent completing an investigation are separate kinds of evidence.
+
+## Research workflow
 
 imozuru first finds *the field's terms, its central people, and the venues where knowledge collects*, then follows citations, links, and authors from there to gather original sources.
 It saves them without summarising and goes only as far as pointing, for each point the answer needs, to "which file, which lines".
