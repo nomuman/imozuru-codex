@@ -7,25 +7,17 @@
 
 [日本語](README.md) | English
 
-This repository adapts [MaryCache/imozuru](https://github.com/MaryCache/imozuru) for Codex.
-imozuru digs into an unfamiliar field, following leads until it reaches the original sources.
-The fork retains the research workflow and Python scripts, and adapts installation, invocation, and tool guidance for Codex.
-It applies ideas from information-seeking research in library and information science, such as Bates's berrypicking, Ellis's model of information-seeking behaviour, and Kuhlthau's Information Search Process.
+This Codex port of [MaryCache/imozuru](https://github.com/MaryCache/imozuru) follows references, authors and links back to the original sources. Each point in a report links to the file and lines that support it.
 
-The skill collects knowledge and know-how from original sources as material for the AI and the user to assess. This fork has not established an improvement in judgement through a comparative evaluation.
-The 2.0 major update puts the weight on what people read.
-It adds a detailed report that explains the field at the reader's level, and a dashboard that shows every investigation on one page.
-Changes by version are listed in [CHANGELOG.md](CHANGELOG.md) (in Japanese).
+For example, ask whether tree count or shade area better predicts cooling in cities. Use the excerpts to check which studies measured air temperature and which measured pavement temperature before comparing their results.
+
+This fork adapts the [skill instructions](skills/imozuru) for Codex and adds [optional autosave](skills/imozuru/scripts/autosave.py). The research workflow and Python tools come from upstream. See the [changelog](CHANGELOG.md) and [tests](tests).
 
 The name comes from *imozuru-shiki* (芋づる式), the Japanese idiom for things coming up one after another, like sweet potatoes pulled up on a single vine.
 
 > **Language note**: The skill's instructions (`SKILL.md`), the messages from its scripts, and the labels on the extract page are in Japanese. Upstream trials used Japanese requests. This fork has not yet verified an end-to-end Codex research session.
 
-## Implementation and verification in this fork
 
-Codex instructions and configuration are in [skills/imozuru](skills/imozuru), with optional autosave in [autosave.py](skills/imozuru/scripts/autosave.py). The repository also includes source retrieval, quote matching, reports, dashboards, and [tests](tests). These include work inherited from upstream; the feature list does not claim that every feature was developed in this fork.
-
-This README update checked the instructions, scripts, and test layout. It did not execute a complete Codex research/watch session or external retrieval tests. Script tests and an agent completing an investigation are separate kinds of evidence.
 
 ## Research workflow
 
@@ -79,9 +71,17 @@ The `examples/demo/` sample belongs to the repository and is not included when c
 
 ## Autosave research records
 
-On first use, the skill asks whether to use hooks to save research records automatically to an existing local Git repository of your choice. It remembers a declined answer too. A yes configures the destination and merges hooks while preserving existing entries. Saving defaults to file copies. Commit and push each require an explicit choice.
+The skill asks about autosave on first use and remembers your choice. If enabled, it copies the registered research records into an existing local Git repository. Review and trust optional Codex hooks in `/hooks` to save at the end of a session.
 
-Optional Codex hooks prompt for setup after supported skill reads and save topics registered for the current session at Stop. You must approve trust in `/hooks`. Without hooks, the skill still asks on first use and saves after each round. See the [autosave setup guide](skills/imozuru/references/autosave.md) in Japanese for installation and scope. Original source files and generated HTML are excluded.
+**The copy includes queries, URLs and source excerpts.** Check who can access the destination before enabling autosave. The source directory and generated HTML stay in the working folder.
+
+Commits and pushes require explicit configuration. A push stops if it would include unpublished local history. See [autosave and recovery](skills/imozuru/references/autosave.md) for the file list and recovery steps.
+
+Run the autosave tests with Python 3.10 or later. They use temporary Git repositories.
+
+```sh
+python3 -m unittest discover -s tests -p test_autosave.py
+```
 
 ## Requirements
 

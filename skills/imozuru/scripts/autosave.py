@@ -103,13 +103,38 @@ def repository(path):
     return repo
 
 
+def push_url(repo, remote):
+    urls = git(repo, "remote", "get-url", "--push", "--all", remote).splitlines()
+    if len(urls) != 1 or not urls[0]:
+        raise ValueError("push requires exactly one approved destination")
+    return urls[0]
+
+
+def check_remote_branch(repo, config, base):
+    ref = f"refs/heads/{config['branch']}"
+    url = push_url(repo, config["remote"])
+    if digest(url.encode("utf-8")) != config["remote_fingerprint"]:
+        raise ValueError("remote push destination changed; configure explicit approval again")
+    try:
+        refs = git(repo, "ls-remote", "--refs", "--", url)
+    except (ValueError, subprocess.SubprocessError):
+        raise ValueError("could not verify remote branch before autosave") from None
+    if f"{base}\t{ref}" in refs.splitlines():
+        return
+    if (not refs and git(repo, "rev-parse", "--is-shallow-repository") == "false"
+            and not git(repo, "ls-tree", base)
+            and git(repo, "rev-list", "--parents", "-1", base) == base):
+        return
+    raise ValueError("remote branch does not match local HEAD; reconcile unpublished commits before autosave")
+
+
 def git_preflight(config):
     repo = repository(config["repo"])
     branch = git(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     if branch == "develop" or branch != config["branch"]:
         raise ValueError("target branch changed or is develop; configure an approved branch")
     if config["mode"] == "push" and "remote_fingerprint" in config:
-        if digest(git(repo, "remote", "get-url", "--push", "--all", config["remote"]).encode("utf-8")) != config["remote_fingerprint"]:
+        if digest(push_url(repo, config["remote"]).encode("utf-8")) != config["remote_fingerprint"]:
             raise ValueError("remote push destination changed; configure explicit approval again")
     if git(repo, "status", "--porcelain", "--untracked-files=all"):
         raise ValueError("commit/push requires a completely clean target repository")
@@ -133,8 +158,9 @@ def configuration():
         repository(config["repo"])
         if config["mode"] in ("commit", "push") and not isinstance(config.get("branch"), str):
             raise ValueError("invalid autosave branch")
-        if config["mode"] == "push" and not isinstance(config.get("remote"), str):
-            raise ValueError("invalid autosave remote")
+        if config["mode"] == "push":
+            if not isinstance(config.get("remote"), str) or not config.get("remote_fingerprint"):
+                raise ValueError("invalid autosave remote; configure push again")
     return config
 
 
@@ -232,6 +258,9 @@ def sync_locked(config, value, path):
         return result
     if mode in ("commit", "push"):
         git_preflight(config)
+        if mode == "push":
+            base = git(repo, "rev-parse", "HEAD")
+            check_remote_branch(repo, config, base)
         pending[str(repo)] = "copy/commit pending"
     for relative, content in updates.items():
         target[relative] = list(set(target.get(relative, []) + [digest(content)]))
@@ -242,18 +271,31 @@ def sync_locked(config, value, path):
     if mode in ("commit", "push"):
         if git(repo, "symbolic-ref", "--quiet", "--short", "HEAD") != config["branch"]:
             raise ValueError("branch changed during copy; files retained without commit")
+        if mode == "push" and git(repo, "rev-parse", "HEAD") != base:
+            raise ValueError("HEAD changed during copy; files retained without commit")
         owned = [(destination / name).as_posix() for name in updates]
         dirty = git(repo, "status", "--porcelain", "-z", "--untracked-files=all")
         if any(line[3:] not in owned for line in dirty.split("\0") if line):
             raise ValueError("target changed during copy; files retained without staging")
         git(repo, "add", "--", *owned)
-        git(repo, "commit", "--only", "-m", f"Save imozuru research: {topic.name}", "--", *owned)
+        git(repo, "commit", "--only", "-m", "Save imozuru research", "--", *owned)
         result["committed"] = True
         if mode == "push":
             pending[str(repo)] = "local commit created; push pending"
             save_state(value)
             git_preflight(config)
-            git(repo, "push", "--", config["remote"], f"HEAD:refs/heads/{config['branch']}")
+            commit = git(repo, "rev-parse", "HEAD")
+            parents = git(repo, "rev-list", "--parents", "-1", commit).split()
+            paths = git(repo, "diff", "--name-only", "--no-renames", "-z", base, commit).split("\0")
+            if parents != [commit, base] or set(filter(None, paths)) != set(owned):
+                raise ValueError("unexpected commit contents; local commit retained without push")
+            check_remote_branch(repo, config, base)
+            ref = f"refs/heads/{config['branch']}"
+            try:
+                git(repo, "push", "--no-follow-tags", "--recurse-submodules=no", "--",
+                    config["remote"], f"{commit}:{ref}")
+            except (ValueError, subprocess.SubprocessError):
+                raise ValueError("push failed; inspect the local commit and remote branch") from None
             result["pushed"] = True
         pending.pop(str(repo), None)
     for relative, content in updates.items():
@@ -377,7 +419,7 @@ def main(argv=None):
                             if not args.remote or args.remote.startswith("-") or args.remote not in git(repo, "remote").splitlines():
                                 raise ValueError("--remote must name an explicitly approved existing remote")
                             config["remote"] = args.remote
-                            config["remote_fingerprint"] = digest(git(repo, "remote", "get-url", "--push", "--all", args.remote).encode("utf-8"))
+                            config["remote_fingerprint"] = digest(push_url(repo, args.remote).encode("utf-8"))
                         value = state()
                         for entry in value["topics"].values():
                             entry.get("pending", {}).pop(str(repo), None)
