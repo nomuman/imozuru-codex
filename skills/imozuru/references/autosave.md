@@ -60,6 +60,8 @@ python3 "<skill_dir>/scripts/autosave.py" configure --mode commit --repo "<repo_
 python3 "<skill_dir>/scripts/autosave.py" configure --mode push --repo "<repo_dir>" --remote "<remote>"
 ```
 
-保存したファイルだけを指定して add・commit する。push は設定した remote と branch への通常 push。remote の push URL が設定時から変わった場合も拒否する。branch 切り替え、force push、pull、stash、reset、clean は行わない。失敗後の自動再試行も行わない。
+push には一つの送信先だけを設定する。コピー前と送信直前にリモートのブランチを確認し、自動保存を始める直前のローカル HEAD と一致しない場合は止める。空のリモートへの初回保存は、保存先がファイルのない最初のコミットだけを持つ場合に限る。既存の履歴がある場合は、共有する範囲を自分で確認してからブランチを同期する。
+
+保存対象だけを add・commit し、親コミットと変更ファイルが予定どおりのコミットを指定して送る。ローカルのタグやサブモジュールの変更は送らない。ブランチ切り替え、force push、pull、stash、reset、clean は行わない。失敗後の自動再試行も行わない。
 
 Git の途中で失敗した状態は `status` の `pending_git` に残り、次の `sync` や Stop も未解決エラーを返す。push に失敗した場合、作成したローカル commit は残る。原因と Git の状態を調べ、必要な操作をユーザーの希望に沿って行う。その後、明示的な `configure` で未解決の印を解除する。commit・push モードを再設定するにはリポジトリが clean でなければならない。コピーだけに変更する場合は `configure --mode copy` を使う。再設定自体は失敗した commit や push を再試行しない。
