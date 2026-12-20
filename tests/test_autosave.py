@@ -230,6 +230,56 @@ class AutosaveTests(unittest.TestCase):
         self.assertIn("unresolved previous Git save", self.run_helper("sync", self.topic, ok=False))
         self.assertTrue(self.run_helper("status")["pending_git"])
 
+    def test_push_refuses_unpublished_history_before_copy(self):
+        remote = self.base / "archive.git"
+        self.git("init", "--bare", str(remote))
+        self.git("remote", "add", "archive", str(remote))
+        self.git("push", "archive", "HEAD:refs/heads/research")
+        published = self.git("rev-parse", "HEAD")
+        self.enable("push", remote="archive")
+        dest = self.register()
+        (self.repo / "unrelated.md").write_text("draft\n", encoding="utf-8")
+        self.git("add", "unrelated.md")
+        self.git("commit", "-m", "Unrelated notes")
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn("remote branch", self.run_helper("sync", self.topic, ok=False))
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual(self.git("rev-parse", "refs/heads/research", repo=remote), published)
+        self.assertFalse(self.run_helper("status")["pending_git"])
+
+    def test_empty_remote_cannot_publish_a_nonempty_repository(self):
+        remote = self.base / "archive.git"
+        self.git("init", "--bare", str(remote))
+        self.git("remote", "add", "archive", str(remote))
+        self.git("commit", "--allow-empty", "-m", "An earlier commit")
+        self.enable("push", remote="archive")
+        dest = self.register()
+        self.assertIn("remote branch", self.run_helper("sync", self.topic, ok=False))
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.git("for-each-ref", repo=remote), "")
+
+    def test_push_uses_only_the_approved_destination_and_no_tags(self):
+        remote = self.base / "archive.git"
+        self.git("init", "--bare", str(remote))
+        self.git("remote", "add", "archive", str(remote))
+        self.git("config", "push.followTags", "true")
+        self.git("tag", "-a", "draft", "-m", "Local annotation")
+        self.enable("push", remote="archive")
+        self.register()
+        self.assertTrue(self.run_helper("sync", self.topic)["pushed"])
+        self.assertEqual(self.git("tag", repo=remote), "")
+        self.assertEqual(self.git("rev-parse", "HEAD"),
+                         self.git("rev-parse", "refs/heads/research", repo=remote))
+
+    def test_rejects_multiple_push_urls(self):
+        self.git("remote", "add", "archive", str(self.base / "first.git"))
+        for name in ("first", "second"):
+            self.git("remote", "set-url", "--push", "--add", "archive", str(self.base / (name + ".git")))
+        message = self.run_helper("configure", "--mode", "push", "--repo", self.repo,
+                                  "--remote", "archive", ok=False)
+        self.assertIn("exactly one", message)
+
     def test_changed_remote_is_refused_before_copy(self):
         self.git("remote", "add", "archive", str(self.base / "approved.git"))
         self.enable("push", remote="archive")
