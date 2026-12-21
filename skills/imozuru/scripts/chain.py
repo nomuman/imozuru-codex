@@ -4,8 +4,7 @@
 Bates 1989 の footnote chasing（後ろへ）と citation searching（前へ）を道具でやる。
 引用をたどると、その分野の言葉を知らなくても次の論文に行ける（Bates 1989 L301-302）。
 
-OpenAlex は1日 1,000 回まで無料の枠（x-ratelimit-limit-usd 0.1）。プリペイドの残高が
-0 なら枠を超えても止まるだけで課金されない。API キーや支払いの登録はしない。
+このスクリプトは OpenAlex の認証なしの範囲で使う。キーの発行や支払いの登録は行わない。
 
 使い方:
     chain.py find  <DOI か題名>          … 論文を特定して ID を出す（題名なら候補5件）
@@ -38,7 +37,7 @@ class _SameOrigin(urllib.request.HTTPRedirectHandler):
     """転送は API と同じ場所（https://api.openalex.org）の中だけたどる。
 
     素の urlopen は転送の先をどこへでもたどるので、応答が 127.0.0.1 へ転送すると、
-    手元のサービスの中身を読んでしまう（2026-10-20 の2回目のレビュー）。転送の本体は読まずに閉じる。
+    手元のサービスの中身を読んでしまう。転送の本体は読まずに閉じる。
     """
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):

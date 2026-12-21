@@ -28,6 +28,7 @@ digest.json の形:
     文 = {"text", "quotes": [{"file", "line", "end"?, "text"}]}
 """
 
+import argparse
 import base64
 import hashlib
 import json
@@ -338,7 +339,7 @@ ul.claims li{margin:.35rem 0;display:flex;gap:.5rem;align-items:baseline}
 .st1{border-style:dotted}
 .st2{border-style:dashed;color:var(--sub);border-color:var(--sub)}
 .levels>input{position:absolute;opacity:0;pointer-events:none}
-/* 3編のタブは同じ幅で1段に並べる。折り返すと、スマホで Lv3 だけが2段目に落ちた（2026-10-22 かしぇ） */
+/* 3編のタブは同じ幅で1段に並べる。折り返すと、スマホで Lv3 だけが2段目に落ちた */
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin:0;border-bottom:1px solid var(--line)}
 @media (max-width:600px){.tabs label{padding:.4rem .5rem .45rem;font-size:.92rem}.tabs label small{font-size:.62rem;line-height:1.35}}
 /* 紙の中の最初の見出し（要旨など）は、ピンと切り替えの札の下に少し間を取る */
@@ -411,7 +412,7 @@ def build(topic: Path, check_only: bool) -> int:
         nav.append('<a href="#open">未解決の点</a>')
     sections.append(records_html(records, fetched))
     nav.append('<a href="#record">調査記録</a>')
-    # 操作の案内は書かない（2026-10-21 かしぇ「長々と注釈や操作案内を書きたくない」）。調査記録が機械の生成であることは見出しの札が示す
+    # 操作の案内は書かない。調査記録が機械の生成であることは見出しの札が示す
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>", overview_html(data),
             "<nav>" + "".join(nav) + "</nav></section>"]
     body += sections
@@ -434,21 +435,17 @@ def build(topic: Path, check_only: bool) -> int:
 
 
 def add(argv: list[str]) -> int:
-    topic = Path(argv[0]).expanduser()
-    round_, by = None, None
-    rest = argv[1:]
-    while rest:
-        flag = rest.pop(0)
-        if flag == "--round" and rest and re.fullmatch(r"[0-9]+", rest[0]):
-            round_ = int(rest.pop(0))
-        elif flag == "--by" and rest:
-            by = rest.pop(0)
-        else:
-            print(f"分からない指定: {flag}", file=sys.stderr)
-            return 2
+    parser = argparse.ArgumentParser(prog="digest.py add", description="標準入力の検索記録を追記します。", allow_abbrev=False)
+    parser.add_argument("topic", type=Path)
+    parser.add_argument("--round", type=int, help="周回番号の既定値")
+    parser.add_argument("--by", help="担当者の既定値")
+    args = parser.parse_args(argv)
+    if args.round is not None and args.round < 0:
+        parser.error("--round は 0 以上の整数で指定してください")
+    topic = args.topic.expanduser()
     try:
         raw = json.loads(sys.stdin.read() or "[]")
-        records = [normalize_record(r, round_, by) for r in (raw if isinstance(raw, list) else [raw])]
+        records = [normalize_record(r, args.round, args.by) for r in (raw if isinstance(raw, list) else [raw])]
     except ValueError as e:  # 壊れた JSON も ValueError
         print(f"足せなかった: {e}", file=sys.stderr)
         return 1
@@ -459,15 +456,12 @@ def add(argv: list[str]) -> int:
 
 
 def main() -> int:
-    args = sys.argv[1:]
-    if not args:
-        print(__doc__, file=sys.stderr)
-        return 2
-    if args[0] == "add" and len(args) >= 2:
-        return add(args[1:])
-    return build(Path(args[0]).expanduser(), "--check" in args[1:])
+    if sys.argv[1:2] == ["add"]:
+        return add(sys.argv[2:])
+    return report.run_page("digest.json", build, "解説の根拠を照合して digest.html を作成します。",
+                           epilog="検索記録を足す場合は digest.py add --help を参照してください。")
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")
-    sys.exit(main())
+    sys.exit(report.command(main))
