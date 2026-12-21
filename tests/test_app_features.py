@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import secrets
 import sys
 import tempfile
 import unittest
@@ -23,7 +24,7 @@ import skin  # noqa: E402
 
 FORM = ("https://docs.google.com/forms/d/e/1FAIpQLSexample/viewform?usp=pp_url"
         "&entry.111=不具合&entry.222=5&entry.333=BODY&entry.444=VERSION&entry.555=ENV")
-TOKEN = "kk-0123456789abcdef"
+TOKEN = secrets.token_urlsafe(16)
 
 
 class AppFeatureTests(unittest.TestCase):
