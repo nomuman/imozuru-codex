@@ -36,10 +36,6 @@ import skin  # noqa: E402  文書（md の表示）の見た目
 
 esc = lambda s: html.escape(str(s), quote=True)  # noqa: E731
 
-# 区切った理由の自動分類。記録の文は書き手ごとに違うので、語で振り分ける。上から順に最初に当たったもの。
-# 分類はページで「自動分類」と明示し、元の文を必ず並べて見せる（分類の誤りを読み手が確かめられるように）
-# 区切った理由の分類ごとの標本の色（.rc1〜.rc4）。記録欠落は色を付けず破線
-# 分類名は4字の熟語にそろえる
 REASON_COLOR = {"論点充足": 1, "一部充足": 2, "期限到達": 3, "取得不可": 4}
 REASON_RULES = (
     ("期限到達", ("約束", "打ち切", "試験運転", "上限")),
@@ -90,7 +86,7 @@ def section_prefix(text: str, heading: str) -> str:
 
 # 一覧の検索で探す map.md の節。古い map.md は媒体を「場」と書いた
 WORD_SECTIONS = (("用語", ("用語",)), ("人", ("人",)), ("媒体", ("媒体", "場")))
-TITLE_MAX = 20  # 題の字数。スマホの一覧で1行に収まる長さ。超えたら作るときに警告する（切りはしない）
+TITLE_MAX = 20
 WORD_MAX = 120  # 1項目の長さ。説明の続きや場所の注記まで入れると、関係の無い語にも当たる
 
 
@@ -128,9 +124,11 @@ def load_jsonl(path: Path) -> list[dict]:
     rows = []
     for line in read(path).splitlines():
         try:
-            rows.append(json.loads(line))
+            row = json.loads(line)
         except ValueError:
             continue
+        if isinstance(row, dict):
+            rows.append(row)
     return rows
 
 
@@ -221,10 +219,19 @@ def topic_info(d: Path, runs: list[dict]) -> dict:
             data = json.loads(read(path) or "null")
         except ValueError:
             data = None
-        if isinstance(data, dict):
-            info.setdefault("stopped", data.get("stopped", ""))
-            if not claims and isinstance(data.get("claims"), list):
-                claims = [(c.get("claim", ""), c.get("status", "")) for c in data["claims"] if isinstance(c, dict)]
+        if not isinstance(data, dict):
+            continue
+        reason = data.get("stopped")
+        if isinstance(reason, str) and reason.strip():
+            info.setdefault("stopped", reason.strip())
+        if not claims and isinstance(data.get("claims"), list):
+            for item in data["claims"]:
+                if not isinstance(item, dict):
+                    continue
+                claim, status = item.get("claim"), item.get("status")
+                if isinstance(claim, str) and claim.strip():
+                    label = status.strip() if isinstance(status, str) else ""
+                    claims.append((claim.strip(), label or "未確認"))
     if not claims:
         claims = [(text.strip(), "根拠あり" if mark.lower() == "x" else "未確認")
                   for mark, text in CHECK_ITEM.findall(section(map_text, "調査の論点"))]
@@ -238,10 +245,12 @@ def topic_info(d: Path, runs: list[dict]) -> dict:
     info["reason_class"] = classify(reason) if reason else "記録欠落"
 
     info["searches"] = len(records) if records else None
-    info["hits"] = sum(len(r.get("hits", [])) for r in records) if records else None
-    fetches = load_jsonl(d / "fetch-log.jsonl")
-    info["fetch_ok"] = sum(1 for f in fetches if f.get("status") == "OK") if fetches else None
-    info["fetch_ng"] = sum(1 for f in fetches if f.get("status") == "FAIL") if fetches else None
+    results = [r["hits"] for r in records if isinstance(r.get("hits"), list)]
+    info["queries_with_results"] = len(results)
+    info["hits"] = sum(map(len, results)) if results else None
+    fetches = [f["status"] for f in load_jsonl(d / "fetch-log.jsonl") if f.get("status") in ("OK", "FAIL")]
+    info["fetch_ok"] = fetches.count("OK") if fetches else None
+    info["fetch_ng"] = fetches.count("FAIL") if fetches else None
     info["docs"] = [(name, label) for name, label in (("digest.html", "詳細レポート"), ("report.html", "抜き書き"),
                                                        ("map.md", "調査の地図"), ("log.md", "調査ログ"))
                     if topic_file(d / name)]
@@ -427,8 +436,11 @@ def make_handler(root: Path, runs: list[dict], token: str):
                          "Referrer-Policy": "no-referrer", **(extra or {})}.items():
                 self.send_header(k, v)
             self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
 
         def log_message(self, fmt, *a):
             # 既定の記録は ?k= の合言葉ごと URL を書き出す
@@ -511,7 +523,7 @@ def run(root: Path, runs: list[dict], args: argparse.Namespace) -> int:
     topics = collect(root, runs)
     for t in topics:
         if len(t["title"]) > TITLE_MAX:
-            print(f"題が長い（{len(t['title'])}字・{TITLE_MAX}字まで）: {t['slug']}/map.md「{t['title']}」", file=sys.stderr)
+            print(f"{t['slug']}/map.md の題は{len(t['title'])}字です。一覧での目安は{TITLE_MAX}字です。", file=sys.stderr)
     if args.dump:
         for t in topics:
             run_info = t["run"] or {}
@@ -745,7 +757,7 @@ aside ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:m
 aside li{min-width:0}
 aside a{display:block;padding:8px 10px;text-decoration:none;background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:6px}
 aside a:hover,aside a:focus-visible{background:var(--card);border-color:var(--sub)}
-aside .q{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.9rem;line-height:1.5}
+aside .q{display:block;overflow-wrap:anywhere;font-size:.9rem;line-height:1.5}
 aside .m{display:flex;gap:6px;align-items:center;font-size:.72rem;color:var(--sub);margin-top:2px;min-width:0}
 .grip{position:absolute;top:50%;right:-15px;transform:translateY(-50%);width:14px;height:72px;padding:0;border:1px solid var(--line);border-left:none;border-radius:0 8px 8px 0;background:var(--paper2);cursor:ew-resize;touch-action:none;z-index:5}
 .grip::before{content:"";position:absolute;left:5px;top:22px;bottom:22px;width:2px;border-left:1px solid var(--sub);border-right:1px solid var(--sub)}
@@ -770,7 +782,7 @@ td.bar span{display:block;height:10px;background:var(--bar);border-radius:0 4px 
 td.bar.src span{background:var(--src)}
 td.lbl{overflow-wrap:anywhere}
 .topic{display:none}
-.topic{scroll-margin-top:100vh}
+.topic{scroll-margin-top:100vh;overflow-wrap:anywhere}
 .topic:target{display:block}
 main:has(.topic:target) .home{display:none}
 /* スクリプトが動くとき（body.js）は、出す札を # ではなく印（.on）で決める。iPhone の録画で、札を切り替えるときに
@@ -810,7 +822,7 @@ dl.facts dt{color:var(--sub);font-size:.85rem;padding-right:16px}
 dl.facts dd{margin:0;overflow-wrap:anywhere}
 ul.claims{list-style:none;padding:0;margin:8px 0}
 ul.claims li{display:flex;gap:8px;align-items:baseline;margin:6px 0}
-.st{flex:none;font-size:.7rem;border:1px solid var(--ink);border-radius:99px;padding:0 .5em}
+.st{flex:none;max-width:42%;overflow-wrap:anywhere;font-size:.7rem;border:1px solid var(--ink);border-radius:99px;padding:0 .5em}
 .st.part{border-style:dotted}
 .st.no{border-style:dashed;color:var(--sub);border-color:var(--sub)}
 .docs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -990,6 +1002,7 @@ background-image:@@PAPER@@;
 box-shadow:0 1px 0 color-mix(in oklch,var(--glass) 50%,transparent) inset,0 0 0 1px color-mix(in oklch,var(--umbra) 16%,transparent),0 1px 2px color-mix(in oklch,var(--umbra) 45%,transparent)}
 .home .card{--c:var(--brass)}
 .recent-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem;margin-top:1.1rem;padding-top:.5rem;border-top:1px solid var(--line)}
+.plate-name+.recent-head{border-top:0;padding-top:0;margin-top:0}
 .recent-head h2{font:600 1rem/1.6 var(--head);margin:0;padding:0;border:0}
 .recent-head button,.home-back{font:inherit;font-size:.9rem;color:inherit;background:none;border:0;cursor:pointer;padding:0;min-height:44px;text-decoration:underline;text-underline-offset:.25em}
 .home-back{display:inline-flex;align-items:center;margin-bottom:.6rem}
@@ -1001,6 +1014,9 @@ box-shadow:0 1px 0 color-mix(in oklch,var(--glass) 50%,transparent) inset,0 0 0 
 .recent strong{font:650 1.16rem/1.55 var(--head)}
 .recent a:hover strong,.recent a:focus-visible strong{text-decoration:underline;text-underline-offset:.2em}
 .recent span{font-size:.9rem;color:var(--ivory-sub)}
+.tally>.claims,.tally>.result{border-top:1px solid var(--line);padding-top:.7rem;overflow-wrap:anywhere}
+.tally>.result{margin:.9rem 0 0;color:var(--ivory-sub);font-size:.95rem}
+.tally .st{font-size:.8rem}
 .recent a:focus-visible,.home-back:focus-visible,#find-topics:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .topic::before,.home .card::before{content:"";position:absolute;top:8px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;z-index:1;
 background:radial-gradient(circle at 35% 30%,color-mix(in oklch,var(--glass) 80%,transparent),var(--c,var(--ivory-sub)) 45%,var(--paper2) 100%);
@@ -1013,7 +1029,7 @@ radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,tran
 .topic .note,.topic dt,.topic summary{color:var(--ivory-sub)}
 .topic .card{background:none;border:0;box-shadow:none;padding:0;margin:22px 0 0}
 .topic .card>h3{border-bottom-color:var(--ivory-line);font-size:1.02rem}
-.topic .chip,.topic .st{border-color:var(--ivory-line);color:var(--ivory-ink);background:color-mix(in oklch,var(--glass) 45%,transparent)}
+.topic .chip,.topic .st,.tally .st{border-color:var(--ivory-line);color:var(--ivory-ink);background:color-mix(in oklch,var(--glass) 45%,transparent)}
 .topic .docs a{background:color-mix(in oklch,var(--glass) 50%,transparent);border:1px solid var(--ivory-line);color:var(--ivory-ink)}
 .topic .docs a:hover,.topic .docs a:focus-visible{border-color:var(--ivory-ink)}
 .topic .hosts span{border-color:var(--ivory-line);background:color-mix(in oklch,var(--glass) 40%,transparent)}
@@ -1347,11 +1363,10 @@ items.forEach(function(it){var hit=null,rs=[],ok=q.every(function(k){var kv=kana
 if(find(it.s,k,kv))return true;
 m=find(it.rf,k,kv);if(m){if(!hit)hit=['読み',it.r,m[0],m[1]];return true}
 for(var i=0;i<it.w.length;i++){m=find(it.w[i][2],k,kv);if(m){if(!hit)hit=[it.w[i][0],it.w[i][1],m[0],m[1]];return true}}return false});
-if(ok&&!hit&&rs.length){rs.sort(function(x,y){return x[0]-y[0]});if(rs[0][0]>16)hit=['題名',it.t,rs[0][0],rs[0][1]]}
 mark(it.q,it.t,ok?rs:[]);setHit(it,ok&&hit);if(ok)shown.push(it)});
 none.hidden=shown.length>0;none.querySelector('.nq').textContent=fi.value;live.textContent=q.length?shown.length+'件':'';fl.classList.toggle('has',fi.value!=='')}
 function room(){var cs=getComputedStyle(as);return as.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)}
-function paginate(keep){if(as.clientWidth<120)return;var H=room(),hide={};stop();
+function paginate(keep){if(as.clientWidth<120)return;var H=room();stop();
 items.forEach(function(it){it.li.classList.add('off')});shown.forEach(function(it){it.li.classList.remove('off')});
 // 高さは端数まで測る。offsetHeight は整数に丸めるので、11件で合計が 2px 足りず、一覧がはみ出した
 var sc=as.getBoundingClientRect().height/(as.offsetHeight||1)||1;
@@ -1500,6 +1515,12 @@ def title_of(t: dict) -> str:
     return t.get("title") or t["question"] or t["slug"]
 
 
+def claim_list(claims: list[tuple[str, str]]) -> str:
+    return '<ul class="claims">' + "".join(
+        f"<li>{status_chip(status)}<span>{esc(text)}</span></li>" for text, status in claims
+    ) + "</ul>"
+
+
 def topic_html(t: dict) -> str:
     run = t["run"] or {}
     rounds = "記録なし" if t["rounds"] is None else f"{t['rounds']} 周"
@@ -1524,11 +1545,19 @@ def topic_html(t: dict) -> str:
 
     if run.get("感覚と合った？"):
         facts.append(("ユーザーの反応", esc(run["感覚と合った？"])))
+    activity = []
     if t["searches"] is not None:
-        line = f"検索 {t['searches']} 本・ヒット {t['hits']} 件"
-        if t["fetch_ok"] is not None:
-            line += f"・保存 {t['fetch_ok']}・取得失敗 {t['fetch_ng']}"
-        facts.append(("検索と取得", line))
+        activity.append(f"検索 {t['searches']} 本")
+        if t["hits"] is None:
+            activity.append("ヒット数の記録なし")
+        elif t["queries_with_results"] < t["searches"]:
+            activity.append(f"結果が残る {t['queries_with_results']} 本でヒット {t['hits']} 件")
+        else:
+            activity.append(f"ヒット {t['hits']} 件")
+    if t["fetch_ok"] is not None:
+        activity.append(f"保存 {t['fetch_ok']}・取得失敗 {t['fetch_ng']}")
+    if activity:
+        facts.append(("検索と取得", "・".join(activity)))
     missing = [field for field in ("日付", "周回数", "終了理由", "検索と取得")
                if not any(key == field for key, _ in facts)]
     if missing:
@@ -1548,8 +1577,7 @@ def topic_html(t: dict) -> str:
         out.append('<div class="card"><h3>文書</h3><div class="docs">' + "".join(links) + "</div></div>")
 
     if t["claims"]:
-        out.append('<div class="card"><h3>調査の論点</h3><ul class="claims">'
-                   + "".join(f"<li>{status_chip(s)}<span>{esc(c)}</span></li>" for c, s in t["claims"]) + "</ul></div>")
+        out.append('<div class="card"><h3>調査の論点</h3>' + claim_list(t["claims"]) + "</div>")
     out.append('<div class="card"><h3>調査の記録</h3><dl class="facts">'
                + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts)
                + "</dl></div>")
@@ -1565,7 +1593,7 @@ def topic_html(t: dict) -> str:
 GUIDE_SCREENS = [
     ("home", "ホーム", [(".inst", "1", "アプリとして入れる。配信した画面（--serve）で開いたときに表示します", ""),
                        (".fb", "2", "作者へ感想・要望を送る。送り先のフォームがあるときに表示します", ""), (".help", "3", "ヘルプを表示", ""),
-                       (".card.tally", "4", "トピックと原文の総数。最近の調査は題名から開けます。ほかの調査は「すべての調査を検索」で探せます", ""),
+                       (".card.tally", "4", "最近の調査は題名から開けます。1件だけのときは論点を、複数あればトピックと原文の総数を表示します", ""),
                        (".menu", "A", "サイドバーを表示", "sp")]),
     ("side", "サイドバー", [(".home-link", "5", "ロゴ。押すとホームへ移動します", ""), (".find", "6", "検索欄", ""),
                            (".pager.{dev}", "7", "ページ送り", ""),
@@ -1636,7 +1664,8 @@ def guide_html(topics: list[dict]) -> str:
         return f'<span class="chip {reason_cls({"reason_class": label})}">{esc(label)}</span>'
     rules = "".join(f"<tr><td>{reason_chip(label)}</td><td>{esc(REASON_MEANING.get(label, ''))}</td><td>{esc('・'.join(words))}</td></tr>"
                     for label, words in REASON_RULES)
-    rules += f"<tr><td>{reason_chip('記録欠落')}</td><td>台帳に記録が無い</td><td>—</td></tr>"
+    rules += f"<tr><td>{reason_chip('その他')}</td><td>どの判定語にも一致しない</td><td>—</td></tr>"
+    rules += f"<tr><td>{reason_chip('記録欠落')}</td><td>終了理由が残っていない</td><td>—</td></tr>"
     fetch = (f"取得の成否の記録は {len(fetch_topics)}件にあります。" if fetch_topics else "取得の成否の記録があるトピックはまだありません。")
 
     # 画面構成は、図があれば図で見せる。図が無いときだけ文字の3行で書く。
@@ -1689,7 +1718,7 @@ def guide_html(topics: list[dict]) -> str:
               f"<li>周回数: <code>log.md</code> の「N周目」の見出しと検索の記録から集計します。0周目（地図作成）は含みません。{n}件中 {with_rounds}件に記録があります</li>"
               f"<li>取得元: <code>map.md</code> の原文の表の URL を、媒体ごとに集計します。ホームには上位{SHOWN_HOSTS}件を表示します。{n}件中 {with_hosts}件に記録があります</li>"
               f"<li>検索と取得: <code>queries.jsonl</code> と <code>fetch-log.jsonl</code> から集計します。{fetch}</li>"
-              f"<li>終了理由・ユーザーの反応: 台帳（<code>--runs</code> で指定する <code>evals/runs.md</code>）から読み取ります。台帳に無いトピックは「記録欠落」「記録なし」となります。{n}件中 {with_reason}件に記録があります</li>"
+              f"<li>終了理由は <code>--runs</code> で指定した台帳、<code>digest.json</code>、<code>extracts.json</code> の順に探します。{n}件中 {with_reason}件に記録があります。ユーザーの反応は台帳から読み取ります。</li>"
               "<li>台帳記載の周回数・原文数が集計値と異なる場合のみ、括弧で台帳の値を併記します</li>"
               "<li>「記録なし」は、0 と区別するための表示です</li></ul>")
     return sentence_lines(f"""<h2><span lang="en">imozuru</span> 調査記録とは</h2>
@@ -1705,7 +1734,7 @@ def guide_html(topics: list[dict]) -> str:
 <p>PC で配信した画面を、スマホのブラウザで閲覧できます。</p>
 {more("手順", phone)}</div>
 <div class="card"><h3>分類と状態</h3>
-{more("終了理由の分類", f'<p>imozuru はトピックごとに、終了理由などを台帳（<code>evals/runs.md</code>）へ1行記録します。その「調査を区切った理由」の文に「判定語」のいずれかが含まれれば、その分類とします。上の行ほど優先して判定します。元の文は各トピック詳細に掲載しています。</p><div class="tablewrap"><table><thead><tr><th>分類</th><th>意味</th><th>判定語</th></tr></thead><tbody>{rules}</tbody></table></div>')}
+{more("終了理由の分類", f'<p>終了理由に含まれる語から分類を推定します。上の行ほど優先します。「6/6に原文」のように全件そろった記録は、期限や取得の制約がなければ「論点充足」に分類します。元の文は各調査の「調査の記録」で読めます。</p><div class="tablewrap"><table><thead><tr><th>分類</th><th>意味</th><th>判定語</th></tr></thead><tbody>{rules}</tbody></table></div>')}
 {more("調査の論点の状態", "<p>トピック詳細の「調査の論点」で、各論点の先頭に付く印です。</p>" + claims)}</div>
 <div class="card"><h3>集計方法</h3>
 <p>数値はすべて、各トピックのフォルダの記録から機械的に集計しています。</p>
@@ -1713,27 +1742,38 @@ def guide_html(topics: list[dict]) -> str:
 
 
 def home_html(topics: list[dict]) -> str:
-    total = sum(t["sources"] for t in topics)
     out = ['<section class="home">',
            '<div class="card tally"><h1 class="plate-name"><span lang="en">imozuru</span> 調査記録</h1>']
     if not topics:
         out.append('<p>まだ調査はありません。読み込み先の各フォルダに調査の地図（map.md）を置くと、ここから開けます。</p></div></section>')
         return "\n".join(out)
 
-    out.append(f'<dl><div><dt>トピック</dt><dd><b>{len(topics)}</b>件</dd></div>'
-               f'<div><dt>原文</dt><dd><b>{total}</b>本</dd></div></dl>')
+    single = len(topics) == 1
+    if not single:
+        total = sum(t["sources"] for t in topics)
+        out.append(f'<dl><div><dt>トピック</dt><dd><b>{len(topics)}</b>件</dd></div>'
+                   f'<div><dt>原文</dt><dd><b>{total}</b>本</dd></div></dl>')
     out.append('<div class="recent-head"><h2>最近の調査</h2>'
                '<button type="button" id="find-topics" hidden>すべての調査を検索</button></div><ul class="recent">')
     for t in topics[:5]:
         info = [t["date"], f'原文 {t["sources"]}本']
         if t["claims"]:
             info.append(f'論点 {len(t["claims"])}件')
+        if single and t["rounds"] is not None:
+            info.append(f'{t["rounds"]} 周')
         out.append(f'<li><a href="#t-{esc(t["slug"])}"><strong>{esc(title_of(t))}</strong>'
                    f'<span>{esc(" · ".join(filter(None, info)))}</span></a></li>')
-    out.append('</ul></div>')
+    out.append('</ul>')
+    if single:
+        study = topics[0]
+        if study["claims"]:
+            out.append(claim_list(study["claims"][:3]))
+        if study["reason"]:
+            out.append(f'<p class="result">終了理由　{esc(study["reason"])}</p>')
+    out.append('</div>')
 
     reasons = Counter(t["reason_class"] for t in topics if t["reason_class"] != "記録欠落")
-    if reasons:
+    if not single and reasons:
         out.extend(['<div class="card"><h2>終了理由</h2>',
                     bars(reasons.most_common(), head="分類", unit="件", colors=REASON_COLOR), '</div>'])
     hosts = Counter(h for t in topics for h in t["hosts"]).most_common()
@@ -1745,7 +1785,7 @@ def home_html(topics: list[dict]) -> str:
                        + bars(hosts[SHOWN_HOSTS:], cls="src", head="媒体", unit="本") + "</div></details>")
         out.append('</div>')
     rounds = Counter(t["rounds"] for t in topics if t["rounds"] is not None)
-    if rounds:
+    if not single and rounds:
         out.extend(['<div class="card"><h2>周回数</h2>',
                     bars([(f"{n} 周", count) for n, count in sorted(rounds.items())], head="周", unit="件"),
                     '</div>'])
