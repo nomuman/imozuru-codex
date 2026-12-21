@@ -1,6 +1,7 @@
 """アプリとして入れる・感想と要望を送る・PDF で保存する（2026-10-25）の検査。
 合言葉が漏れないこと、送り先がフォームだけに絞られること、印刷の見た目が配る文書に入ることを見る。"""
 
+import base64
 import importlib.util
 import io
 import json
@@ -81,6 +82,17 @@ class AppFeatureTests(unittest.TestCase):
             self.assertEqual(head["Content-Type"], "image/png")
             self.assertTrue(body.startswith(b"\x89PNG"))
             self.assertNotIn(TOKEN.encode(), body)
+
+    def test_static_page_embeds_the_touch_icon(self):
+        page = self.page()
+        png = base64.b64encode(dash.ICON.read_bytes()).decode("ascii")
+        self.assertIn(f'rel="apple-touch-icon" href="data:image/png;base64,{png}"', page)
+        self.assertIn("img-src data:;", page)
+
+    def test_server_allows_the_local_touch_icon(self):
+        page = self.page(served=True)
+        self.assertIn('rel="apple-touch-icon" href="apple-touch-icon.png"', page)
+        self.assertIn("img-src data: 'self';", page)
 
     def test_manifest_link_and_csp_only_when_served(self):
         served, static = self.page(served=True), self.page(served=False)

@@ -25,7 +25,7 @@ class DashboardTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         t = self.root / "new-topic"
         (t / "sources").mkdir(parents=True)
         for name in ("a.pdf", "a.txt", "b.md"):
@@ -80,7 +80,7 @@ class DashboardTests(unittest.TestCase):
     def test_symlinked_topics_and_documents_are_not_collected_served_or_bundled(self):
         import contextlib, io
         with tempfile.TemporaryDirectory() as tmp:
-            outside = Path(tmp)
+            outside = Path(tmp).resolve()
             (outside / "map.md").write_text("問い: 外部の秘密\n", encoding="utf-8")
             (self.root / "linked-topic").symlink_to(outside, target_is_directory=True)
             topics = dash.collect(self.root, [])
@@ -110,17 +110,19 @@ class DashboardTests(unittest.TestCase):
         for relative in ("index.html", "new-topic", "new-topic/map.md", "new-topic/log.md",
                          "new-topic/digest.html", "new-topic/report.html", dash.ICON.name, "."):
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as tmp:
-                outside = Path(tmp) / "outside"
+                folder = Path(tmp).resolve()
+                outside = folder / "outside"
                 outside.mkdir()
                 marker = outside / "secret"
                 marker.write_text("変えない", encoding="utf-8")
-                dest = Path(tmp) / "bundle"
+                dest = folder / "bundle"
                 target = dest / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.symlink_to(outside if relative in (".", "new-topic") else marker)
                 topics = dash.collect(self.root, [])
-                with self.assertRaisesRegex(ValueError, "シンボリックリンク"):
+                with self.assertRaisesRegex(ValueError, "シンボリックリンク") as result:
                     dash.write_bundle(topics, self.root, dest)
+                self.assertIn(str(target), str(result.exception))
                 self.assertEqual(marker.read_text(encoding="utf-8"), "変えない")
                 self.assertEqual(list(outside.iterdir()), [marker])
                 if relative != "index.html":
@@ -186,6 +188,7 @@ class DashboardTests(unittest.TestCase):
                 with patch("http.server.ThreadingHTTPServer") as server, contextlib.redirect_stdout(io.StringIO()) as out:
                     server.return_value.serve_forever.side_effect = KeyboardInterrupt
                     self.assertEqual(dash.serve(self.root, [], 8765), 0)
+                    server.return_value.server_close.assert_called_once_with()
                 given = out.getvalue().split("?k=", 1)[1].splitlines()[0]
                 self.assertGreaterEqual(len(given), 16)
                 self.assertEqual(self.request(f"/?k={given}", handler=server.call_args.args[1])[0], 200)
@@ -317,6 +320,7 @@ class DashboardTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), dash.make_handler(self.root, [], "kk"))
         server.RequestHandlerClass.log_message = lambda *a: None
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         base = f"http://127.0.0.1:{server.server_port}"
 

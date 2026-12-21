@@ -457,6 +457,8 @@ def serve(root: Path, runs: list[dict], port: int) -> int:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()
     return 0
 
 
@@ -1903,14 +1905,14 @@ def render(topics: list[dict], root: Path, served: bool = False) -> str:
     # スクリプトは中身のハッシュで許可する。'unsafe-inline' にすると、調査の記録から紛れ込んだ文字列も動きうる
     hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(js.encode()).digest()).decode() + "'" for js in (SIDE_JS, FEATURE_JS))
     # フォームの送り先は感想のフォームだけに絞る（form-action は default-src を引き継がないので、書かないと全部の宛先へ送れる）。
-    # アプリとして入れる指定は窓口のときだけ読む
-    csp = (f"default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+    image_sources = "data: 'self'" if served else "data:"
+    csp = (f"default-src 'none'; style-src 'unsafe-inline'; img-src {image_sources}; "
            f"frame-src 'self' file:; script-src {hashes}; form-action {'https://docs.google.com' if form else chr(39) + 'none' + chr(39)}"
            + ("; manifest-src 'self'" if served else ""))
-    # ホーム画面のアイコン。画面の高さの数え方を変える apple-mobile-web-app-* の指定とは別物で、見た目の大きさには触れない
-    # （apple-mobile-web-app-capable などを足したら、ホーム画面から開いたとき下に帯が出た）
-    icon_link = '<link rel="apple-touch-icon" href="apple-touch-icon.png">' if ICON.is_file() else ""
-    # アプリの指定は合言葉を持つ相手にだけ返すので、cookie を付けて取りに行かせる（use-credentials）
+    icon_link = ""
+    if ICON.is_file():
+        icon_url = ICON.name if served else "data:image/png;base64," + base64.b64encode(ICON.read_bytes()).decode("ascii")
+        icon_link = f'<link rel="apple-touch-icon" href="{icon_url}">'
     if served:
         icon_link += '<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">'
     return f"""<!doctype html>
