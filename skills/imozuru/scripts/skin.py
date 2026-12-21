@@ -295,12 +295,8 @@ DETAILS_JS = ("(function(){var RM=matchMedia('(prefers-reduced-motion:reduce)');
               "an.onfinish=function(){an=null;d.open=false;d.classList.remove('closing');d.style.overflow=''}}})})})();")
 
 
-# ダッシュボードの本体の枠（iframe）に開かれたときだけ、指の位置を親へ送る。枠の上の指の動きは親に届かず、
-# 横に引いて一覧を開く操作が効かなかった。
-# 送るのは位置だけで、縦のスクロールはこの文書がそのまま受ける。横にスクロールできる表の上で始めた操作は送らない（表に譲る）。
-# ファイルを直接開いた束でも届くよう postMessage で送る。
-# 文書の一番上から下へ引いたときは「引っぱって更新」として引いた量（pull）を送り、この文書のスクロールと弾みは止める
-# 。向きは 10px 動くまで決めない（親の本体と同じ）
+# 横スクロールできる表の操作は文書内で扱い、一覧を開くスワイプだけを親に渡す。
+# 引っぱって更新する場合は、文書の先頭からの移動量を親に送る。
 FRAME_JS = ("(function(){if(window.parent===window)return;var on=false,mode='',x0=0,y0=0,top=false;"
             "function post(o){o.imz='touch';parent.postMessage(o,'*')}"
             "function send(k,e){var p=e.changedTouches[0];post({type:k,x:p.clientX,y:p.clientY})}"

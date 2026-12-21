@@ -310,10 +310,8 @@ def hud_css(scheme: str) -> str:
     return css
 
 
-# 文書だけを1枚のページとして開いたとき（窓口の ?print=1）に、文の根拠と問いの答えを開いて印刷の画面を出す。
-# iPhone の Safari は、枠（iframe）の文書の印刷を頼んでも画面全体を刷り、一覧やボタンが付いて文書は1ページ目で切れた
-# 。書体が届いてから刷り、
-# 読み込み直しで二度刷らないよう URL から ?print=1 を外す
+# iPhone の Safari は iframe を指定しても画面全体を印刷するため、文書を単独で開く。
+# 再読み込み時に印刷を繰り返さないよう、ダイアログを開く前に ?print=1 を外す。
 PRINT_NOW_JS = ("(function(){function go(){document.querySelectorAll('details.s:not([open]),details.ans:not([open])').forEach(function(d){d.open=true});"
                 "try{history.replaceState(null,'',location.pathname)}catch(x){}setTimeout(function(){window.print()},250)}"
                 "function ready(){(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go)}"
@@ -659,9 +657,7 @@ body,main{{background-color:var(--cork);background-image:{texture_url("cork")};b
 .home .card{{margin:0 0 28px;padding:24px 28px 18px}}
 .home .card>h3{{margin-top:0}}
 .home .card summary{{color:var(--ivory-sub)}}
-/* 総数の札。数字は欧文の EB Garamond で大きく、見出しと単位は小さく添える。2つの数は縦の線で分ける */
 .home .tally{{margin:0 0 28px;padding:18px 28px 20px}}
-/* 札の名前は標本箱の名札。小さく字間を広くとり、細い線で下の数と分ける。いちばん大きいのは数のまま */
 .tally .plate-name{{margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--line);font-family:var(--head);
 font-size:13px;font-weight:500;letter-spacing:.24em;color:var(--sub)}}
 .plate-name span{{font-family:"EB Garamond",serif;font-size:15px;letter-spacing:.08em;margin-right:.3em}}
@@ -672,15 +668,12 @@ font-size:13px;font-weight:500;letter-spacing:.24em;color:var(--sub)}}
 .tally b{{font-family:"EB Garamond",serif;font-weight:500;font-size:clamp(44px,5vw,64px);line-height:1;color:var(--ink);
 font-variant-numeric:lining-nums tabular-nums;margin-right:6px}}
 @media (max-width:760px){{.home .tally{{padding:14px 16px 14px}}.tally dl>div+div{{padding-left:16px}}.tally .plate-name{{margin-bottom:12px}}}}
-/* 一覧のスクロールバーは細くし、地の色に沈める。触れているときだけ少し明るくする。
-   一覧の端まで来たあとのスクロールは本文へ渡さない（同「本文側がスクロールされるバグ」） */
 aside{{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:{palette.mix("sub", 30)} transparent}}
 aside:hover{{scrollbar-color:{palette.mix("sub", 60)} transparent}}
 aside::-webkit-scrollbar{{width:8px}}
 aside::-webkit-scrollbar-track{{background:transparent}}
 aside::-webkit-scrollbar-thumb{{background:{palette.mix("sub", 30)};border-radius:4px;border:2px solid transparent;background-clip:padding-box}}
 aside:hover::-webkit-scrollbar-thumb{{background-color:{palette.mix("sub", 60)}}}
-/* 右上のボタンの列（アプリとして入れる・感想と要望を送る・ヘルプ）。列ごと画面の右上に固定し、スクロールしても見えるようにする。入れる・送るはヘルプの隣に並べる */
 .tools{{position:fixed;z-index:6;top:max(14px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));
 display:flex;gap:10px;transition:opacity .2s}}
 .tbtn{{position:relative;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;text-decoration:none;cursor:pointer;
@@ -734,7 +727,6 @@ header .ttl{font-family:var(--head);font-weight:500;letter-spacing:.04em;font-si
 header .help{flex:none;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--sub);text-decoration:none;font-size:.85rem}
 header .help:hover,header .help:focus-visible{color:var(--ink);border-color:var(--sub)}
 header .menu{display:none;position:relative;width:40px;height:40px;flex:none;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0;cursor:pointer}
-/* 2本線が開くと X に変わる（design-library の menu-cross-morph・makery: translateY＋rotate、0.2s ease-out） */
 header .menu span,header .menu span::before{position:absolute;left:11px;width:18px;height:2px;border-radius:1px;background:var(--ink)}
 header .menu span{top:15px;transition:transform .2s ease-out}
 header .menu span::before{content:"";left:0;top:8px;transition:transform .2s ease-out}
@@ -921,7 +913,6 @@ footer{color:var(--sub);font-size:.78rem;margin-top:48px;border-top:1px solid va
 .brand{position:absolute;top:0;left:0;right:0;height:var(--brand-h);z-index:2;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;padding:18px 18px 0}
 /* ロゴの帯の下端のぼかしと薄れは外した。一覧がスクロールしていた頃、ロゴの下へ流れ込む項目を薄く見せるためのものだった。
    ページ送りになって項目はロゴの下へ入らなくなり、薄れだけが一覧の先頭に影のようにかかった */
-/* 一覧の検索。打つたびに一覧を絞る。iPhone は 16px 未満の入力欄に触れると画面を拡大するので、スマホでは 16px にする */
 .find{position:relative;display:flex;align-items:center;align-self:stretch;margin-top:12px;pointer-events:auto}
 .find .lens{position:absolute;left:11px;color:var(--sub);pointer-events:none}
 .find input{width:100%;height:38px;margin:0;padding:0 34px;border:1px solid var(--line);border-radius:8px;
@@ -987,24 +978,17 @@ body.collapsed .brand{visibility:hidden}
    延ばさないとそこだけページの地の色が見えた */
 @media (max-width:760px){.side{box-shadow:48px 0 0 var(--side-bg)}}
 @media (max-width:760px){.side{top:0;padding-top:env(safe-area-inset-top,0px)}}
-/* 中身の包み。一覧の地（.side）の内側いっぱいに置き、ロゴの帯の基準にする。安全域の分は .side の上の余白で下がる */
 .side-in{position:relative;height:100%}
 /* ホーム画面から開いたとき（body.app・スクリプトが付ける）だけの指定。ブラウザで開いたときの見た目は変えない。
    判定は display-mode の媒体指定ではなく navigator.standalone で行う。iPhone の実機で display-mode:standalone が当たらなかった */
 @media (max-width:760px){
- /* 一覧を時刻の帯の下へ沈んだ板に見せる。左端と上端は画面の端に付けたまま、左上をおよそ半径 47px（iPhone の画面の角と同じくらい）に丸め、
-    左と上の内側に、ほんの少しだけぼかした影を落とす。
-    角の外にはページの地が見えるので、本体の頭の帯と同じ色にする。
-    角で中身（ロゴの帯の地）がはみ出さないよう、板の外へ出る中身は切る。右へ延ばした地（box-shadow）は切られない */
  :root:has(body.app),body.app{background:var(--paper2)}
  body.app .side{border-top-left-radius:47px;overflow:hidden}
  body.app .side::before{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;pointer-events:none;
   box-shadow:inset 6px 6px 3px color-mix(in oklch,var(--umbra) 85%,transparent)}
 }
-/* 一覧は頭の帯より一段暗い地に置く。本体と一覧の境が見分けやすくなる */
 .side{background:var(--side-bg)}
 :root{--brand-h:172px;}
-/* 折りたたみの中身は、高さと透明度を動かして開閉する（スクリプトが付ける） */
 details.more>.more-body{overflow:hidden}
 /* 折りたたみの三角は自前で描き、開閉に合わせて回す。閉じる動きの間（.closing）は、もう閉じた向きへ戻す */
 summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}
@@ -1017,10 +1001,8 @@ main h2,main h3,aside h2{font-family:var(--head);font-weight:700}
 summary,.note{color:var(--sub)}
 a{color:var(--ink)}
 
-/* 一覧: カードをやめて、罫線で区切った密な目録。左端の太い帯が区切った理由の色＝色で探せる */
 aside ol{gap:0}
 aside a{background:none;border:0;border-radius:0;box-shadow:none;padding:9px 10px 9px 16px;position:relative}
-/* 区切りの罫線は途中から右へ薄れて消える */
 aside a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--line) 40%,transparent)}
 aside a::before{content:"";position:absolute;left:2px;top:9px;bottom:9px;width:5px;border-radius:3px;background:var(--c,transparent);box-shadow:0 0 8px -1px var(--c,transparent)}
 aside a.none::before{background:none;border:1px dashed var(--line);width:3px}
@@ -1028,7 +1010,6 @@ aside a:hover,aside a:focus-visible{background:color-mix(in oklch,var(--glass) 5
 aside .m .chip{border:0;background:none;padding:0;color:var(--sub)}
 aside .m .chip::before{display:none}
 
-/* ホーム: 集計は箱に入れず、木の地に直接置く。見出しの書体と罫線で区切り、棒は太くして色の面積を増やす */
 .home .card{background:none;border:0;box-shadow:none;padding:0;margin:36px 0 44px}
 .home .card>h3{font-size:1.25rem;margin:0 0 6px;border-bottom:1px solid var(--line);padding-bottom:6px}
 td.bar span{height:14px;border-radius:0 3px 3px 0;background:var(--bar)}
@@ -1037,31 +1018,23 @@ td.bar.src span{background:var(--src)}
 td.bar.rc1 span,td.bar.rc2 span,td.bar.rc3 span,td.bar.rc4 span{background:var(--c)}
 thead th{border-bottom-color:var(--line)}
 
-/* チップ: 文字は墨のまま、標本の色は点で（文字を系列の色にしない） */
 .chip,.st{border:1px solid var(--line);color:var(--ink);background:color-mix(in oklch,var(--paper2) 45%,transparent)}
 .chip::before,.st::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.35em;vertical-align:.02em;background:var(--c,var(--sub))}
 .chip.none,.st.no{border-style:dashed;color:var(--sub)}
 .rc1{--c:var(--r1)}.rc2{--c:var(--r2)}.rc3{--c:var(--r3)}.rc4{--c:var(--r4)}
 .st{--c:var(--r1)}.st.part{--c:var(--r3);border-style:solid}.st.no{--c:transparent}
 
-/* 詳細とホームの札: コルク板にピンで留めた象牙色の紙。ページの中で一番明るい面＝大胆さはここだけ。
-   紙の繊維は SVG のノイズを一度だけ絵にして敷く（スクロールのたびに計算させない）。
-   紙は板に貼り付いているので、大きくぼけた落ち影は付けない。前は板から浮いて見えた。
-   影は、紙の縁が板に触れる所の細い影と、下の両角が少し反った所の影（::after）だけにする */
 .topic,.home .card{position:relative;background-color:var(--ivory);color:var(--ivory-ink);border-radius:3px;padding:30px 30px 24px;margin-top:8px;
 background-image:@@PAPER@@;
 box-shadow:0 1px 0 color-mix(in oklch,var(--glass) 50%,transparent) inset,0 0 0 1px color-mix(in oklch,var(--umbra) 16%,transparent),0 1px 2px color-mix(in oklch,var(--umbra) 45%,transparent)}
-/* ピンは上の真ん中に1本。頭は紙の内側に刺さっている位置に置き、右下へ小さな影を落とす。詳細は区切った理由の色、ホームの札は真鍮 */
 .home .card{--c:var(--brass)}
 .topic::before,.home .card::before{content:"";position:absolute;top:8px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;z-index:1;
 background:radial-gradient(circle at 35% 30%,color-mix(in oklch,var(--glass) 80%,transparent),var(--c,var(--ivory-sub)) 45%,var(--paper2) 100%);
 box-shadow:1px 2px 2px color-mix(in oklch,var(--umbra) 55%,transparent)}
-/* 下の両角が板から少し反った影。札のすぐ下に、左右の端だけ濃く、内側へ向けて消える細い帯を置く */
 .topic::after,.home .card::after{content:"";position:absolute;left:3px;right:3px;top:100%;height:9px;pointer-events:none;
 background:radial-gradient(farthest-side at 0 0,color-mix(in oklch,var(--umbra) 50%,transparent),transparent) left top/44px 9px no-repeat,
 radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,transparent),transparent) right top/44px 9px no-repeat}
 .topic h2,.topic a{color:var(--ivory-ink)}
-/* 題の下の問いの全文。見出しより一段小さく、本文と同じ墨で */
 .topic .question{margin:.1rem 0 .3rem;font-size:.95rem;line-height:1.75;color:var(--ivory-ink)}
 .topic .note,.topic dt,.topic summary{color:var(--ivory-sub)}
 .topic .card{background:none;border:0;box-shadow:none;padding:0;margin:22px 0 0}
@@ -1074,10 +1047,7 @@ radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,tran
 /* 画面の切り替えの動きはスクリプトが本文（.view）にだけ付ける。説明の表の分類名は折り返さない */
 .guide td{vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--ivory-line)}.guide td:first-child{white-space:nowrap}
 .guide p,.guide li{line-height:1.8}.guide table{font-size:.85rem}.topic.guide::before{display:none}
-/* 説明の節。流れの各段の下に、それが出る画面の項目を小さく添える。畳んだ中身は札の中で一段下げる */
 .guide .lead{font-size:1.06rem;margin:6px 0 4px}
-/* スキルのフローは段を1つずつ枠で囲み、番号を枠の左に置く。
-   番号は SKILL.md の段と同じく0から数える */
 .guide ol.flow{list-style:none;padding:0;margin:12px 0 4px;counter-reset:step -1}
 .guide ol.flow li{counter-increment:step;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;
  margin:8px 0;padding:11px 14px 12px 12px;border:1px solid var(--ivory-line);border-radius:10px;
@@ -1089,9 +1059,7 @@ radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,tran
 .guide ul.parts b{display:inline-block;min-width:3.2em;margin-right:.6em;font-family:var(--head)}
 .guide details.more{margin-top:10px}.guide details.more .more-body{padding:4px 0 2px 1.1em}
 .guide code{overflow-wrap:anywhere}
-/* 行き先を data-href へ移したリンクにも、押せる印の指の形を出す */
 a[data-href]{cursor:pointer}
-/* 右上のボタンは、パソコンでマウスを乗せると名前の札を下に出す。触る画面には乗せる動作が無いので出さない */
 @media (hover:hover){.tbtn::after{content:attr(data-tip);position:absolute;top:calc(100% + 8px);right:0;white-space:nowrap;
  padding:4px 10px;border-radius:6px;background:var(--side-bg);color:var(--ivory);font:500 12.5px/1.5 var(--head),serif;letter-spacing:.08em;
  box-shadow:0 4px 12px -4px color-mix(in oklch,var(--umbra) 70%,transparent);opacity:0;transform:translateY(-3px);
@@ -1112,14 +1080,11 @@ a[data-href]{cursor:pointer}
 .inst-bar .x{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:none;color:var(--ivory-sub);cursor:pointer}
 .inst-bar .x:hover{color:var(--ivory-ink)}
 .inst-bar .x:focus-visible{outline:2px solid var(--beni);outline-offset:1px}
-/* 押せる面のボタン。主の操作は胡桃材の地に象牙の字、そのほかは線だけ */
 .btn{flex:none;min-height:40px;padding:0 18px;border-radius:99px;border:1px solid var(--ivory-line);background:transparent;color:var(--ivory-ink);
  font:600 .92rem/1 var(--head),serif;letter-spacing:.06em;cursor:pointer;transition:transform .15s}
 .btn.pri{background:var(--side-bg);border-color:var(--side-bg);color:var(--ivory)}
 .btn:active{transform:scale(.96)}
 .btn:focus-visible{outline:2px solid var(--beni);outline-offset:2px}
-/* 小窓（感想と要望・アプリとして入れる手順）。標準の dialog を使い、背後を操作できなくする・Esc で閉じる・中でフォーカスを回すのはブラウザに任せる
-   （parts/modal.md の解剖・APG）。見た目は詳細の札と同じ象牙の紙 */
 dialog.dlg{width:min(31rem,calc(100vw - 32px));max-height:calc(100dvh - 48px);padding:0;border:0;border-radius:10px;overflow:auto;overscroll-behavior:contain;
  background-color:var(--ivory);background-image:@@PAPER@@;color:var(--ivory-ink);
  box-shadow:0 0 0 1px var(--ivory-line),0 24px 60px -20px color-mix(in oklch,var(--umbra) 90%,transparent)}
@@ -1156,22 +1121,18 @@ dialog.dlg *,.inst-bar *{-webkit-tap-highlight-color:transparent}
 .dlg ol.how{margin:0;padding-left:1.4em}
 .dlg ol.how li{margin:.35em 0}
 .dlg [data-plat][hidden]{display:none}
-/* 文書を PDF で保存するボタン。戻るボタンの右に、同じ形で並べる。文書を開いている間だけ出す */
 .docprint{display:none!important;border:0;padding:0;cursor:pointer}
 body.doc .docprint{display:grid!important;left:calc(max(14px,env(safe-area-inset-left,0px)) + 56px);transform:translateX(var(--x,0px));transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .25s}
 body.doc.open .docprint,body.doc.dragging .docprint{opacity:0;pointer-events:none}
 body.dragging .docprint{transition:none}
 @media (min-width:761px){body.doc .docprint{left:calc(var(--side,18rem) + 74px)}body.doc.collapsed .docprint{left:74px}}
 @media (max-width:760px){.inst-bar{gap:10px;padding:10px 8px 10px 12px}.inst-bar .ic{display:none}}
-/* ダッシュボードの画面ごと刷られたとき（ブラウザの印刷を直接使ったときなど）は、一覧・ボタン・帯・地の質感を刷らない
- */
 @media print{
  html,body,main{background:none!important}
  .side,header,.tools,.inst-bar,.imz-hud,body.doc .dochud,body.doc .docprint,.ptr,.grip,.shade,.frame,.pager{display:none!important}
  .layout{display:block!important}
  body.doc main{height:auto!important;overflow:visible!important;padding:0!important}
 }
-/* 画面の図。スマホの図は紙の幅いっぱいでも 340px まで（PC で大きく出しすぎない）。番号の丸は絵の中の印と同じ紅紫 */
 .guide figure.shot{margin:14px 0 18px}.guide figure.shot img{display:block;width:auto;max-width:min(100%,560px);max-height:560px;height:auto;border-radius:8px;
  box-shadow:0 0 0 1px var(--ivory-line),0 4px 10px -6px color-mix(in oklch,var(--umbra) 60%,transparent)}
 .guide figure.shot figcaption{margin:0 0 8px;font-family:var(--head);font-weight:700;font-size:1.12rem;letter-spacing:.06em}
@@ -1203,9 +1164,6 @@ header .menu{background:var(--card2);border-color:var(--line)}
  body.dragging .frame{transition:none}
 }
 @media (max-width:760px){.topic{padding:24px 16px 18px}.topic h2{font-size:1.05rem;font-weight:600;line-height:1.55}}
-/* PC では一覧を画面の上端から下端まで通し、頭の帯は出さない（中身の一覧を開くボタンはスマホだけ）。説明のボタンは画面の右上に固定する。
-   帯を全幅に渡すと、一覧のロゴの上に何も無い段ができた。本文の地は右端まで敷き、読む幅だけ .view で絞って中央に置く
-   （main に最大幅を付けると、その右に別の地が縦の帯になって見えた） */
 @media (min-width:761px){
  header{display:none}
  .layout{min-height:100vh}
@@ -1336,9 +1294,7 @@ var moved=g0.cur-g0.from,v=g0.v,open;
 if(v===null)v=(g0.lx-g0.kx)/Math.max(1,g0.lt-g0.kt);
 if(Math.abs(v)>=FLICK)open=v>0;else open=g0.from>0?moved>-COMMIT:moved>=COMMIT;setOpen(open)}
 addEventListener('pointerup',end);addEventListener('pointercancel',end);
-// 文書の枠（iframe）の上の指の動きは枠の中の文書が受け取り、ここへは届かない。文書（skin.FRAME_JS）が送ってくる
-// 指の位置を、本体の上の指の動きとして同じ処理に渡す。これで枠の上でも横に引いて一覧を開閉できる
-// 。送り主は今の枠の中の文書だけを受ける
+// iframe 内のタッチは親へ伝わらないため、表示中の文書から受け取った座標を親の座標に直す。
 addEventListener('message',function(e){var d=e.data;if(e.source!==fr.contentWindow||!d||d.imz!=='touch')return;var r=fr.getBoundingClientRect();
 var ev={pointerId:'frame',pointerType:'touch',button:0,target:fr,timeStamp:performance.now(),clientX:r.left+d.x,clientY:r.top+d.y,preventDefault:function(){}};
 if(d.type==='down')pdown(ev);else if(d.type==='move')pmove(ev);

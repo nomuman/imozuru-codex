@@ -168,22 +168,17 @@ def build(topic: Path, check_only: bool) -> int:
     src = topic / "sources"
 
     bad, rendered = [], {}
-    groups = [("claims", c) for c in data["claims"]] + [("dis", d) for d in data.get("disagreements", [])]
-    for _, g in groups:
-        for q in g.get("quotes", []):
-            ok, ctx, c0, _ = verify(src, q)
-            if not ok:
-                bad.append(f"{q['file']}:{q['line']}")
-            rendered[id(q)] = (ctx, c0)
+    for section in ("claims", "disagreements"):
+        for index, group in enumerate(data.get(section, [])):
+            for quote_index, q in enumerate(group.get("quotes", [])):
+                ok, ctx, c0, _ = verify(src, q)
+                if not ok:
+                    bad.append(f"{section}[{index}].quotes[{quote_index}]")
+                rendered[id(q)] = (ctx, c0)
     if bad:
         print("原文に見つからない抜き書きがある（言い換えか、行番号のずれ）:")
         print("\n".join("  " + b for b in bad))
         return 1
-    total = sum(len(g.get("quotes", [])) for _, g in groups)
-    print(f"照合 OK: 抜き書き {total} 件がすべて原文のとおり")
-    if check_only:
-        return 0
-
     # 冒頭と、論点ごとに1枚ずつの紙にする
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>",
             f'<p class="lead">調べたこと: {esc(data["question"])}</p>',
@@ -212,6 +207,9 @@ def build(topic: Path, check_only: bool) -> int:
     body.append(f'<footer>imozuru の抜き書き・原文はこのページと同じ場所の {esc(src.name)}/</footer>')
 
     page = skin.page(f"{data['title']} 抜き書き", "\n".join(body), extra_head=f"<style>{CSS}</style>")
+    print(f"照合 OK: 抜き書き {len(rendered)} 件がすべて原文のとおり")
+    if check_only:
+        return 0
     out = topic / "report.html"
     # 同じ場所に排他的に作り、仕込まれたリンクを踏まず、途中で止まっても前のページを残す
     fd, tmp = tempfile.mkstemp(prefix=".report.html.", suffix=".tmp", dir=out.parent)
@@ -221,7 +219,7 @@ def build(topic: Path, check_only: bool) -> int:
         os.replace(tmp, out)
     finally:
         Path(tmp).unlink(missing_ok=True)
-    print(f"→ {out}")
+    print(f"→ {out.name}")
     return 0
 
 
