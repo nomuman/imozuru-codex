@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""説明の節（#guide）に載せる画面の図（assets/guide-*.webp）を描き出す。開発用の道具。
-
-画面の作りを変えたときだけ回す。ページを作るたびには要らない（dashboard.py は出来上がった絵を埋め込むだけ）。
-文字だけの説明では、ホーム・一覧・紙面がどこにあるかを思い浮かべにくい（2026-10-22 かしぇ「画像でわかるようにもするのいいかも」）。
-本物の調査を写すと、人に見せたくない題が絵に残るので、架空の調査を並べたモックを撮る。
-撮る前に、指したい部品の上に番号の印を重ねる。番号の意味は絵の下の文字に書く（絵の中に文を描くと、読み上げられず直しにくい）。
-
-使い方:
-    make_guide_shots.py    … 絵を全部描き直す（README の assets/screenshots/dashboard.webp も）。playwright の webkit と Pillow が要る（~/.venvs/tools/bin/python で回す）
-"""
+"""架空の調査からヘルプ用とREADME用の画面を撮影する。PlaywrightのWebKitとPillowが必要。"""
 
 import io
 import json
@@ -23,7 +14,7 @@ import skin  # noqa: E402
 
 # 架空の調査。題・問い・区切った理由・原文を取った場所だけを持つ
 MOCK = [
-    ("sunset-red", "夕焼けはなぜ赤いか", "夕方の空が赤く見えるのは、光のどんな性質によるのか", "論点6/6に原文", 2,
+    ("sunset-red", "夕焼けはなぜ赤いか", "夕方の空が赤く見えるのは、光のどんな性質によるのか", "2周目まで（論点3/4に原文）", 2,
      ["https://journals.example.org/a", "https://www.example.edu/b", "https://ja.example.org/c"]),
     ("tea-ceremony", "茶の湯の作法の由来", "茶の湯の作法は、いつ誰が決めたのか", "1周目まで（論点3/5に原文）", 1,
      ["https://archive.example.jp/a", "https://www.example.ac.jp/b"]),
@@ -43,10 +34,11 @@ MOCK += [(f"extra-{i}", title, f"{title}は、どう調べればよいか", reas
              ("漆の乾き方", "論点3/3に原文"), ("和紙の漉き方", "1周目まで（論点2/4に原文）"), ("星座の名前の由来", "論点4/4に原文"),
              ("染め物の色止め", "飽和した"), ("盆栽の針金かけ", "約束で打ち切り"), ("祭り囃子の拍子", "論点3/3に原文"),
              ("手ぬぐいの柄", "1周目まで"), ("木版画の刷り方", "論点5/5に原文")])]
-CLAIMS = ["この分野の知見はどこに集まっているか", "定番の手法は何か", "どこで失敗するか", "その元になった研究はあるか"]
+CLAIMS = ["日没前後で空の色はどう変わるか", "太陽に近い空と遠い空の色は同じか",
+          "大気を通る距離と光の散乱に関係はあるか", "雲が多い日はどう見えるか"]
 
 PHONE = (390, 760)
-PHONE_TALL = (390, 1180)  # 紙面は札が縦に3枚続くので、文書と論点の札まで入る高さで撮る
+PHONE_TALL = (390, 1350)
 PC = (1280, 760)
 PC_TALL = (1280, 1000)
 # 書き出す幅（px）。スマホの絵は紙の上で約170px に、PC の絵は約560px に縮めて出す。高精細の画面で2倍あれば足りる
@@ -88,9 +80,10 @@ def build_mock(root: Path) -> list[dict]:
 def mock_doc(title: str, question: str) -> str:
     """文書の代わりのページ。本物の詳細レポートと同じ紙の見た目で、冒頭だけを持つ"""
     body = (f'<section class="sheet"><h1>{title}</h1><dl class="overview"><dt>調べたこと</dt><dd>{question}</dd>'
-            '<dt>調査を区切った理由</dt><dd>論点の全部に原文が付いた</dd></dl></section>'
-            '<section class="sheet"><h2>要旨</h2><p>ここに、原文の引用を根拠にした解説の文が並ぶ。</p>'
-            '<p>文を押すと、その文の根拠の引用が開く。</p></section>')
+            '<dt>調査を区切った理由</dt><dd>2周目まで。曇りの日の資料は未確認</dd></dl></section>'
+            '<section class="sheet"><h2>観察記録の例</h2><p>画面の使い方を示す架空の記録です。</p>'
+            '<details><summary>日暮れの空を写した写真を比べる</summary>'
+            '<p>同じ場所で10分ごとに撮った写真を、太陽の高さの順に並べた。</p></details></section>')
     return skin.page(f"{title} 詳細レポート", body, extra_head=f"<style>{skin.CSS}</style>")
 
 
@@ -143,11 +136,11 @@ def main() -> int:
         side = 300  # パソコンのサイドバーの既定の幅（18rem）に、右端のつまみの分を足した幅
         # 端末ごとに、各画面をどの状態で開き、どこを切り抜くか。指す部品と番号は dashboard.GUIDE_SCREENS の表だけが決める
         plan = {
-            "sp": {"home": (PHONE, "", False, (0, 0, PHONE[0], 250)),
+            "sp": {"home": (PHONE, "", False, None),
                    "side": (PHONE, "", True, (0, 0, PHONE[0], 290)),
-                   "topic": (PHONE_TALL, first, False, (0, 225, PHONE[0], 675)),
+                   "topic": (PHONE_TALL, first, False, (0, 70, PHONE[0], 1170)),
                    "doc": (PHONE, doc, False, None)},
-            "pc": {"home": (PC, "", False, (side, 0, PC[0] - side, 520)),
+            "pc": {"home": (PC, "", False, (side, 0, PC[0] - side, 675)),
                    "side": (PC, "", False, (0, 0, side, PC[1])),
                    "topic": (PC_TALL, first, False, (side, 0, PC[0] - side, 900)),
                    "doc": (PC, doc, False, None)},
@@ -168,7 +161,6 @@ def main() -> int:
                     marks = [(sel.format(dev=dev, t=first), n) for sel, n, _, _ in dashboard.screen_parts(legend, dev)]
                     shoot(pg, assets / f"guide-{dev}-{key}.webp", marks, clip, WIDTH if dev == "sp" else 0)
                     pg.close()
-            # README に載せる図。印を付けず、サイドバーとトピック詳細が並ぶパソコンの画面を1枚撮る（2026-10-22 かしぇ「図も載せよう」）。
             # README はリポジトリの直下にあるので、図もスキルの外（assets/screenshots/）に置く。スキルを入れた人の手元には要らない
             readme = dashboard.LOGO.parents[3] / "assets" / "screenshots" / "dashboard.webp"
             readme.parent.mkdir(parents=True, exist_ok=True)

@@ -108,6 +108,7 @@ class DashboardTests(unittest.TestCase):
         import contextlib, io
         (self.root / "new-topic" / "report.html").write_text("<p>x</p>", encoding="utf-8")
         for relative in ("index.html", "new-topic", "new-topic/map.md", "new-topic/log.md",
+                         "new-topic/map.md.html", "new-topic/log.md.html",
                          "new-topic/digest.html", "new-topic/report.html", dash.ICON.name, "."):
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp).resolve()
@@ -265,6 +266,24 @@ class DashboardTests(unittest.TestCase):
         page = dash.render(list(self.collect().values()), self.root)
         self.assertIn("記録なし", page)
 
+    def test_home_links_to_topics_without_empty_breakdowns(self):
+        topic = self.collect()["new-topic"]
+        page = dash.home_html([{**topic, "title": "夕焼けと <光>", "hosts": [], "rounds": None}])
+        self.assertIn('href="#t-new-topic"', page)
+        self.assertIn("夕焼けと &lt;光&gt;", page)
+        self.assertNotIn("<光>", page)
+        self.assertNotIn("取得元", page)
+        self.assertNotIn("周回数", page)
+        self.assertNotIn("記録なし", page)
+        self.assertIn("終了理由", page)
+        self.assertIn("0 周", dash.home_html([{**topic, "rounds": 0}]))
+
+    def test_empty_home_explains_where_the_records_come_from(self):
+        page = dash.home_html([])
+        self.assertIn("map.md", page)
+        self.assertNotIn("<table", page)
+        self.assertNotIn("記録なし", page)
+
     def test_reason_classes(self):
         self.assertEqual(dash.classify("約束で打ち切り（壁が多い）"), "期限到達")
         self.assertEqual(dash.classify("2周で区切った（要の原典5本が出版社のボット対策で取れない）"), "取得不可")
@@ -306,7 +325,12 @@ class DashboardTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(dash.write_bundle(dash.collect(self.root, []), self.root, dest), 0)
         self.assertTrue((dest / "index.html").is_file())
-        self.assertTrue((dest / "new-topic" / "map.md").is_file())
+        source = self.root / "new-topic" / "map.md"
+        self.assertEqual((dest / "new-topic" / "map.md").read_bytes(), source.read_bytes())
+        self.assertIn('data-doc="new-topic/map.md.html"', (dest / "index.html").read_text(encoding="utf-8"))
+        page = (dest / "new-topic" / "map.md.html").read_text(encoding="utf-8")
+        self.assertIn('<article class="sheet md">', page)
+        self.assertIn("夕焼けはなぜ赤いか", page)
         self.assertFalse((dest / "new-topic" / "sources").exists())
         # 束を調査の置き場の中に作ると、次の走査で束が調査の1件に見える
         with contextlib.redirect_stderr(io.StringIO()):
@@ -449,7 +473,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_guide_breaks_lines_per_sentence_but_not_inside_tags(self):
         guide = dash.guide_html(list(self.collect().values()))
-        self.assertIn("ダッシュボードです。<br>", guide)
+        self.assertIn("題名を選んで開きます。<br>古い調査は", guide)
         self.assertEqual(dash.sentence_lines('<p>一。二。</p><img alt="a。b">'), '<p>一。<br>二。</p><img alt="a。b">')
         # 項目の最後に句点が無ければ付ける。図の番号の説明は、同じ番号の中では改行しない
         self.assertEqual(dash.sentence_lines("<li>一。二</li>"), "<li>一。<br>二。</li>")

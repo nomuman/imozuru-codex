@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
 """抜き書き（extracts.json）を、原文どおりか確かめてから読むためのページ（report.html）にする。
 
-原文を40本落としても、英語の PDF や1時間の字幕のままでは読まれずに終わる。
-かといってエージェントが要約すると「早すぎる閉じ」に戻る。間を取るのが Ellis の
-extracting＝抜き書き。論点ごとに原文をそのまま切り出して並べ、エージェントが書くのは
-見出し・「見つからなかった」・英語の訳だけにする。
-
-言い換えが紛れ込まないよう、抜き書きの文が原文の指定の行にそのまま在るかを機械で確かめる。
-1つでも見つからなければ HTML は作らず、どれが合わないかを出して止まる。
+論点ごとに引用とその前後の行を表示する。出典の行と一致しない引用があれば生成を止める。
 
 使い方:
     report.py <topic_dir>         … <topic_dir>/extracts.json → <topic_dir>/report.html
@@ -181,8 +175,8 @@ def build(topic: Path, check_only: bool) -> int:
         return 1
     # 冒頭と、論点ごとに1枚ずつの紙にする
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>",
-            f'<p class="lead">調べたこと: {esc(data["question"])}</p>',
-            f'<p class="lead">調査を区切った理由: {esc(data["stopped"])}</p>',
+            f'<p class="lead">{esc(data["question"])}</p>',
+            f'<p class="note"><strong>調査を終えた理由</strong>　{esc(data["stopped"])}</p>',
             "</section>"]
     for c in data["claims"]:
         status = OLD_STATUS.get(c["status"], c["status"])
@@ -195,16 +189,15 @@ def build(topic: Path, check_only: bool) -> int:
             body.append(quote_html(src, q, ctx, c0))
         body.append("</section>")
     for d in data.get("disagreements", []):
-        body.append(f'<section class="sheet"><h2>食い違い: {esc(d["topic"])}</h2>')
+        body.append(f'<section class="sheet"><h2>{esc(d["topic"])}<span class="status">異なる見方</span></h2>')
         for q in d.get("quotes", []):
             ctx, c0 = rendered[id(q)]
             body.append(quote_html(src, q, ctx, c0))
         body.append("</section>")
     if data.get("unreached"):
-        body.append('<section class="sheet"><h2>届かなかったもの</h2><ul class="unreached">'
+        body.append('<section class="sheet"><h2>未確認の点</h2><ul class="unreached">'
                     + "".join(f"<li>{esc(u)}</li>" for u in data["unreached"]) + "</ul></section>")
-    # 絶対パスはページを人に渡すと手元のユーザー名を漏らすので、ページからの相対で書く
-    body.append(f'<footer>imozuru の抜き書き・原文はこのページと同じ場所の {esc(src.name)}/</footer>')
+    body.append('<footer>引用の行番号は元の調査フォルダの sources/ を参照しています。</footer>')
 
     page = skin.page(f"{data['title']} 抜き書き", "\n".join(body), extra_head=f"<style>{CSS}</style>")
     print(f"照合 OK: 抜き書き {len(rendered)} 件がすべて原文のとおり")

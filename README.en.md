@@ -26,7 +26,9 @@ folder=$(mktemp -d) &&
   printf '%s\n' "$folder/index.html"
 ```
 
-The first command checks four excerpts against their source lines. The second lists two source files for `demo`. A dash stands for a missing record, while `0` means the count was zero. Open the printed `index.html` path, search for `kage` and choose the excerpt page (抜き書き).
+The first command checks four excerpts against their source lines. The second lists two source files for `demo`. A dash stands for a missing record, while `0` means the count was zero. Open the printed `index.html` path. Select the title under 最近の調査 (recent topics), then 抜き書き (excerpts). Expand 前後を読む for the surrounding lines. You can also select すべての調査を検索 and type `kage`.
+
+The bundle includes the original `map.md` and an HTML copy for reading in the browser. It omits the `sources/` directory.
 
 ## Start a study
 
