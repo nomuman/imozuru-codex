@@ -72,6 +72,18 @@ class DigestTests(unittest.TestCase):
         with patch.object(sys, "argv", ["report.py", str(self.topic)]), contextlib.redirect_stdout(io.StringIO()):
             return digest.report.main()
 
+    def test_check_reads_fetch_log_without_replacing_the_page(self):
+        page = self.topic / "digest.html"
+        page.write_text("previous", encoding="utf-8")
+        (self.topic / "fetch-log.jsonl").write_text("\n{", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, out = self.build("--check")
+        self.assertEqual(code, 1)
+        self.assertNotIn("照合 OK", out)
+        self.assertIn("fetch-log.jsonl:2", err.getvalue())
+        self.assertEqual(page.read_text(encoding="utf-8"), "previous")
+
     def test_cited_digest_builds_page_with_both_levels(self):
         code, _ = self.build()
         self.assertEqual(code, 0)
@@ -85,6 +97,7 @@ class DigestTests(unittest.TestCase):
         code, out = self.build()
         self.assertEqual(code, 1)
         self.assertIn("根拠の引用が無い", out)
+        self.assertNotIn("根拠の無い文。", out)
         self.assertFalse((self.topic / "digest.html").exists())
 
     def test_paraphrased_quote_is_rejected(self):
@@ -93,6 +106,8 @@ class DigestTests(unittest.TestCase):
         code, out = self.build()
         self.assertEqual(code, 1)
         self.assertIn("原文に見つからない引用", out)
+        for private in ("なぜ赤いか", "言い換え。", "paper.txt"):
+            self.assertNotIn(private, out)
 
     def test_quote_outside_sources_is_rejected(self):
         self.data["people_places"] = [sentence("外。", 1, "x") | {"quotes": [{"file": "../digest.json", "line": 1, "text": "{"}]}]

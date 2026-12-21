@@ -18,6 +18,7 @@
                        合言葉は IMOZURU_SERVE_TOKEN で固定できる（スマホのブックマークを保つため）
 """
 
+import argparse
 import base64
 import hashlib
 import html
@@ -41,7 +42,7 @@ esc = lambda s: html.escape(str(s), quote=True)  # noqa: E731
 # 区切った理由の自動分類。記録の文は書き手ごとに違うので、語で振り分ける。上から順に最初に当たったもの。
 # 分類はページで「自動分類」と明示し、元の文を必ず並べて見せる（分類の誤りを読み手が確かめられるように）
 # 区切った理由の分類ごとの標本の色（.rc1〜.rc4）。記録欠落は色を付けず破線
-# 分類名は4字の熟語にそろえる（2026-10-21 かしぇ「長くてAIっぽくて統一感がなくて冗長」）
+# 分類名は4字の熟語にそろえる
 REASON_COLOR = {"論点充足": 1, "一部充足": 2, "期限到達": 3, "取得不可": 4}
 REASON_RULES = (
     ("期限到達", ("約束", "打ち切", "試験運転", "上限")),
@@ -57,7 +58,7 @@ ROUND_HEAD = re.compile(r"^#{2,4}\s*(\d+)\s*周目", re.M)
 CHECK_ITEM = re.compile(r"^\s*-\s*\[([ xX])\]\s*(.+)$", re.M)
 SOURCE_ROW = re.compile(r"^\|(.+)\|\s*$", re.M)
 URL = re.compile(r"https?://[^\s|)>\]]+")
-# 日本語のフォルダ名を残しつつ、CSS の構文になる文字を一覧に入れない（2026-10-22 脆弱性レビュー）
+# 日本語のフォルダ名を残しつつ、CSS の構文になる文字を一覧に入れない
 SLUG = re.compile(r"[\w-]+")
 
 
@@ -109,7 +110,7 @@ def map_words(map_text: str) -> list[tuple[str, str]]:
 
 
 def topic_file(path: Path) -> bool:
-    # 記録も文書も置き場の外を読ませない。内向きでもリンクは配らない（2026-10-22 脆弱性レビュー）
+    # 記録も文書も置き場の外を読ませない。内向きでもリンクは配らない
     try:
         if path.is_symlink() or path.parent.is_symlink():
             return False
@@ -181,7 +182,7 @@ def source_hosts(map_text: str) -> list[str]:
             continue
         m = URL.search(row)
         if m:
-            # 外部由来の壊れた URL で、ほかの調査まで表示不能にしない（2026-10-22 脆弱性レビュー）
+            # 外部由来の壊れた URL で、ほかの調査まで表示不能にしない
             try:
                 host = urlsplit(m.group(0)).hostname
             except ValueError:
@@ -197,11 +198,11 @@ def topic_info(d: Path, runs: list[dict]) -> dict:
     q = re.search(r"^問い[:：]\s*(.+)$", map_text, re.M)
     info["question"] = q.group(1).strip() if q else ""
     # 一覧の検索で、漢字の語をひらがなやローマ字でも当てるための読み。調べるときに問いの主な語の読みを書く。
-    # 読みの辞書は外部のデータしか無く（Migemo も Sudachi も）、標準ライブラリだけでは付けられない（2026-10-22 かしぇ「map.md に読みを書く」）
+    # 読みの辞書は外部のデータしか無く（Migemo も Sudachi も）、標準ライブラリだけでは付けられない
     r = re.search(r"^読み[:：]\s*(.+)$", map_text, re.M)
     info["reading"] = r.group(1).strip() if r else ""
     # 一覧と詳細の見出しに出す短い題。問いは調べる範囲を決める文で長くなるので、見出しは別に持つ
-    # （2026-10-22 かしぇ「タイトルに文字数制限つけるか」→ 問いは縛らず、20字までの「題:」を足す）
+
     ti = re.search(r"^題[:：]\s*(.+)$", map_text, re.M)
     info["title"] = ti.group(1).strip() if ti else ""
     date = re.search(r"(20\d\d-\d\d-\d\d)", log_text) or re.search(r"(20\d\d-\d\d-\d\d)", map_text)
@@ -252,8 +253,8 @@ def topic_info(d: Path, runs: list[dict]) -> dict:
 
 def write_bundle(topics: list[dict], root: Path, dest: Path) -> int:
     """ページと文書だけを dest に写す。文書の中の相対リンクは同じ並びのまま動く。
-    束は調査の中身そのもの（原文からの引用を含む）なので、何を入れたかを1件ずつ出す（2026-10-21 council の Critic）"""
-    # 途中まで書いてからリンクに気付くと、既存の束も壊すので先に全出力先を調べる（2026-10-22 脆弱性レビュー）
+    束は調査の中身そのもの（原文からの引用を含む）なので、何を入れたかを1件ずつ出す"""
+    # 途中まで書いてからリンクに気付くと、既存の束も壊すので先に全出力先を調べる
     paths = [dest / "index.html", dest / ICON.name]
     paths += [dest / t["slug"] for t in topics]
     paths += [dest / t["slug"] / name for t in topics for name, _ in t["docs"]]
@@ -309,10 +310,8 @@ def hud_css(scheme: str) -> str:
     return css
 
 
-# 文書だけを1枚のページとして開いたとき（窓口の ?print=1）に、文の根拠と問いの答えを開いて印刷の画面を出す。
-# iPhone の Safari は、枠（iframe）の文書の印刷を頼んでも画面全体を刷り、一覧やボタンが付いて文書は1ページ目で切れた
-# （2026-10-25 かしぇ「pdf印刷の時　文字以外の余計な要素がついてくる」）。書体が届いてから刷り、
-# 読み込み直しで二度刷らないよう URL から ?print=1 を外す
+# iPhone の Safari は iframe を指定しても画面全体を印刷するため、文書を単独で開く。
+# 再読み込み時に印刷を繰り返さないよう、ダイアログを開く前に ?print=1 を外す。
 PRINT_NOW_JS = ("(function(){function go(){document.querySelectorAll('details.s:not([open]),details.ans:not([open])').forEach(function(d){d.open=true});"
                 "try{history.replaceState(null,'',location.pathname)}catch(x){}setTimeout(function(){window.print()},250)}"
                 "function ready(){(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go)}"
@@ -343,7 +342,7 @@ def with_back(name: str, data: bytes, slug: str, hud: bool = True, print_now: bo
            f'<a class="imz-hud" href="../index.html#t-{esc(slug)}" target="_top" aria-label="調査記録へ戻る">{HUD_ICON}</a>') if hud else ""
     text = data.decode("utf-8", errors="replace")
     if md:
-        # map.md・log.md は、見出し・箇条書き・表などに組んで象牙の紙に載せる（2026-10-22 かしぇ「mdはちゃんとプレビューするようにしたい」）。
+        # map.md・log.md は、見出し・箇条書き・表などに組んで象牙の紙に載せる。
         # 中身は他人が書いた文を含むので、skin.md_html が全部エスケープしてから組む
         body = f'<article class="sheet md">{skin.md_html(text)}</article>{hud}'
         return skin.page(f"{slug} {name}", body, extra_head=f"<style>{skin.CSS}</style>",
@@ -369,7 +368,7 @@ def make_handler(root: Path, runs: list[dict], token: str):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            # DNS rebinding で敵のドメインを 127.0.0.1 に向けさせない。鍵があっても、cookie を持つブラウザの入口を制限する（2026-10-22 脆弱性レビュー）
+            # DNS rebinding で敵のドメインを 127.0.0.1 に向けさせない。鍵があっても、cookie を持つブラウザの入口を制限する
             host = self.headers.get("Host", "").lower()
             if not (re.fullmatch(r"[a-z0-9_.-]+(?::[0-9]+)?", host) and (
                     host in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
@@ -377,7 +376,7 @@ def make_handler(root: Path, runs: list[dict], token: str):
                     or host in extra_hosts or host.partition(":")[0] in extra_hosts)):
                 return self.reply(403, "text/plain; charset=utf-8", "許可されていない Host".encode())
             path, _, query = self.path.partition("?")
-            # 日本語名も一覧と照合できるよう復号する。復号した文字列からファイルを開かない（2026-10-22 脆弱性レビュー）
+            # 日本語名も一覧と照合できるよう復号する。復号した文字列からファイルを開かない
             path = unquote(path)
             # ホーム画面のアイコンは合言葉なしで返す。iPhone はアイコンを取りに来るときに cookie を送らないことがある。
             # 中身はロゴの紋だけで、調査の中身は含まない
@@ -388,7 +387,7 @@ def make_handler(root: Path, runs: list[dict], token: str):
                 return self.reply(200, "image/png", APP_ICONS[path].read_bytes())
             given = parse_qs(query).get("k", [""])[0]
             cookie = dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
-            # 非 ASCII の鍵も認証失敗として返し、比較の例外で接続を落とさない（2026-10-22 脆弱性レビュー）
+            # 非 ASCII の鍵も認証失敗として返し、比較の例外で接続を落とさない
             if token and not any(secrets.compare_digest(token.encode("utf-8", errors="surrogateescape"),
                                                        s.encode("utf-8", errors="surrogateescape"))
                                  for s in (given, cookie.get("imozuru", ""))):
@@ -428,11 +427,11 @@ def make_handler(root: Path, runs: list[dict], token: str):
 
 
 def manifest(token: str) -> dict:
-    """アプリとして入れるための指定（2026-10-25 かしぇ「アプリとしてインストール推奨をもっと押し出したい（ＰＣも）」）。
+    """アプリとして入れるための指定。
     合言葉を持つ相手にだけ返し（窓口の合言葉の確認を通ったあと）、起動の URL に合言葉を入れる。
     iPhone のホーム画面のアプリは Safari と cookie を分けて持つので、合言葉の無い URL から起動すると開けない。
     id は合言葉を含まない / にして、合言葉を変えても同じアプリとして扱われるようにする。
-    theme_color は置かない。iPhone で見た目の指定を足したとき、ホーム画面から開くと下に帯が出た（2026-10-22・render の注記）"""
+    theme_color は置かない。iPhone で見た目の指定を足したとき、ホーム画面から開くと下に帯が出た"""
     bg = palette.hex_of(palette.SWATCH[palette.DASH["side-bg"]])
     return {"name": "imozuru 調査記録", "short_name": "imozuru", "id": "/", "start_url": f"/?k={token}" if token else "/",
             "scope": "/", "display": "standalone", "lang": "ja", "background_color": bg,
@@ -446,7 +445,7 @@ def serve(root: Path, runs: list[dict], port: int) -> int:
     import secrets
     from http.server import ThreadingHTTPServer
     token = os.environ.get("IMOZURU_SERVE_TOKEN")
-    # 固定の短い鍵は総当たりできるので、生成する鍵と同様に十分な長さを求める（2026-10-22 脆弱性レビュー）
+    # 固定の短い鍵は総当たりできるので、生成する鍵と同様に十分な長さを求める
     if token is not None and len(token) < 16:
         print("IMOZURU_SERVE_TOKEN は16文字以上にしてください", file=sys.stderr)
         return 2
@@ -468,55 +467,59 @@ def collect(root: Path, runs: list[dict]) -> list[dict]:
 
 
 def main() -> int:
-    args = sys.argv[1:]
-    runs_path = out = None
-    if "--runs" in args:
-        i = args.index("--runs")
-        runs_path = Path(args[i + 1]).expanduser()
-        del args[i:i + 2]
-    if "--out" in args:
-        i = args.index("--out")
-        out = Path(args[i + 1]).expanduser()
-        del args[i:i + 2]
-    bundle = None
-    if "--bundle" in args:
-        i = args.index("--bundle")
-        bundle = Path(args[i + 1]).expanduser()
-        del args[i:i + 2]
-    root = Path(args[0] if args else "~/research").expanduser()
+    parser = argparse.ArgumentParser(description="調査フォルダの一覧を作成します。", allow_abbrev=False)
+    parser.add_argument("root", type=Path, nargs="?", default=Path("~/research"), help="調査の置き場（既定 ~/research）")
+    parser.add_argument("--runs", type=Path, help="周回の記録を読める台帳")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--out", type=Path, help="出力する HTML（既定は調査フォルダの index.html）")
+    mode.add_argument("--bundle", type=Path, help="ページと文書を指定したフォルダにコピー")
+    mode.add_argument("--serve", type=int, nargs="?", const=8765, metavar="PORT",
+                      help="この端末だけで開く（既定ポート 8765）")
+    mode.add_argument("--dump", action="store_true", help="集計を表示し、ファイルを書き込まない")
+    args = parser.parse_args()
+    if args.serve is not None and not 1 <= args.serve <= 65535:
+        parser.error("--serve のポートは 1〜65535 で指定してください")
+    root = args.root.expanduser()
     if not root.is_dir():
-        print(f"調査の置き場が無い: {root}", file=sys.stderr)
+        parser.error("調査の置き場に既存のフォルダを指定してください")
+    runs_path = args.runs.expanduser() if args.runs else None
+    if runs_path and not topic_file(runs_path):
+        parser.error("--runs に読み取れる台帳ファイルを指定してください")
+    try:
+        return run(root, load_runs(runs_path), args)
+    except OSError as error:
+        print(f"ダッシュボードを開けません。{error.strerror}", file=sys.stderr)
         return 2
-    topics = collect(root, load_runs(runs_path))
+
+
+def run(root: Path, runs: list[dict], args: argparse.Namespace) -> int:
+    if args.serve is not None:
+        return serve(root, runs, args.serve)
+    topics = collect(root, runs)
     for t in topics:
         if len(t["title"]) > TITLE_MAX:
             print(f"題が長い（{len(t['title'])}字・{TITLE_MAX}字まで）: {t['slug']}/map.md「{t['title']}」", file=sys.stderr)
-    if "--dump" in args:
+    if args.dump:
         for t in topics:
-            print("\t".join(str(x) for x in (t["slug"], t["date"], t["rounds"], t["sources"], len(t["hosts"]),
-                                             t["reason_class"], (t["run"] or {}).get("周", "-"),
-                                             (t["run"] or {}).get("原文", "-"))))
+            run_info = t["run"] or {}
+            values = (t["slug"], t["date"], t["rounds"], t["sources"], len(t["hosts"]),
+                      t["reason_class"], run_info.get("周"), run_info.get("原文"))
+            print("\t".join("-" if value is None or value == "" else str(value) for value in values))
         return 0
-    if bundle:
+    if args.bundle:
         try:
-            return write_bundle(topics, root, bundle)
+            return write_bundle(topics, root, args.bundle.expanduser())
         except (OSError, ValueError) as e:
             print(f"束を書き出せない: {e}", file=sys.stderr)
             return 2
-    if "--serve" in args:
-        i = args.index("--serve")
-        port = int(args[i + 1]) if i + 1 < len(args) and args[i + 1].isdigit() else 8765
-        return serve(root, load_runs(runs_path), port)
-    out = out or root / "index.html"
-    # 固定名では事前に置かれたリンクを踏む。同じディレクトリなら置換も一度で済む（2026-10-22 脆弱性レビュー）
+    out = args.out.expanduser() if args.out else root / "index.html"
     fd, tmp = tempfile.mkstemp(dir=out.parent, prefix="." + out.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(render(topics, root))
         os.replace(tmp, out)
-    except BaseException:
+    finally:
         Path(tmp).unlink(missing_ok=True)
-        raise
     print(f"→ {out}（調査 {len(topics)}件）")
     return 0
 
@@ -599,7 +602,7 @@ def cork_svg() -> str:
     粗いノイズ（.16）を段に切って粒の明暗にし、細かいノイズ（.75）のまれな値だけを暗い穴にする。粒には弱い光で凹凸を足す。
     光の向きは札の影と揃えて左上（azimuth 235）。出力は黒の透けだけで、地の色は palette の cork が決める。
     はじめは灰色の絵を background-blend-mode で地に掛け合わせたが、iPhone の Safari では掛け合わせが効かず、
-    灰色がそのまま乗って地が白っぽく見えた（2026-10-22 かしぇ）。透けの絵を普通に重ねれば、掛け合わせに頼らずに済む"""
+    灰色がそのまま乗って地が白っぽく見えた。透けの絵を普通に重ねれば、掛け合わせに頼らずに済む"""
     gray ="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1"
 
     def steps(values):
@@ -631,7 +634,7 @@ def paper_svg() -> str:
 
 # 質感の絵は make_textures.py が SVG から一度だけ描いた PNG（2倍の解像度）を埋め込む。
 # SVG のフィルタのままだと、スマホで一覧を開くたびに本体が動き出す所でブラウザが絵を計算し直し、
-# 一瞬だけ質感の無い面が見えてチラついた（2026-10-22 かしぇ）。PNG が無いときだけ SVG をそのまま使う
+# 一瞬だけ質感の無い面が見えてチラついた。PNG が無いときだけ SVG をそのまま使う
 TEXTURES = {"cork": (LOGO.with_name("cork.png"), cork_svg, 240), "paper": (LOGO.with_name("paper.png"), paper_svg, 180)}
 
 
@@ -643,11 +646,9 @@ def texture_url(name: str) -> str:
     return "url(\"data:image/svg+xml," + quote(svg(), safe="/:=' ") + "\")"
 
 
-# 本体の地はコルク板、グラフと詳細は象牙の台紙に載せる（2026-10-22 かしぇ「本体画面のグラデがダサい　テクスチャがほしい」
-# 「その上に地でグラフとかおいてるのもなんかな」→「コルク板＋象牙の台紙」）。上からの光のグラデーションはやめた
 CORK_CSS = f"""
 /* 一番外側は本文と同じ地で塗る。塗らないと枠が足した上下の余白に後ろの画面が透け、
-   頭の帯の色で塗ると本文の下に暗い帯が出た（2026-10-21 かしぇ「塗られるの回避出来てない」） */
+   頭の帯の色で塗ると本文の下に暗い帯が出た */
 html{{background:var(--cork)}}
 body,main{{background-color:var(--cork);background-image:{texture_url("cork")};background-size:240px 240px;background-repeat:repeat}}
 /* 台紙の中は象牙の上の文字の色に切り替え、標本の色も台紙用の濃い組（p-）にする */
@@ -656,9 +657,7 @@ body,main{{background-color:var(--cork);background-image:{texture_url("cork")};b
 .home .card{{margin:0 0 28px;padding:24px 28px 18px}}
 .home .card>h3{{margin-top:0}}
 .home .card summary{{color:var(--ivory-sub)}}
-/* 総数の札。数字は欧文の EB Garamond で大きく、見出しと単位は小さく添える。2つの数は縦の線で分ける */
 .home .tally{{margin:0 0 28px;padding:18px 28px 20px}}
-/* 札の名前は標本箱の名札。小さく字間を広くとり、細い線で下の数と分ける。いちばん大きいのは数のまま */
 .tally .plate-name{{margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--line);font-family:var(--head);
 font-size:13px;font-weight:500;letter-spacing:.24em;color:var(--sub)}}
 .plate-name span{{font-family:"EB Garamond",serif;font-size:15px;letter-spacing:.08em;margin-right:.3em}}
@@ -669,16 +668,12 @@ font-size:13px;font-weight:500;letter-spacing:.24em;color:var(--sub)}}
 .tally b{{font-family:"EB Garamond",serif;font-weight:500;font-size:clamp(44px,5vw,64px);line-height:1;color:var(--ink);
 font-variant-numeric:lining-nums tabular-nums;margin-right:6px}}
 @media (max-width:760px){{.home .tally{{padding:14px 16px 14px}}.tally dl>div+div{{padding-left:16px}}.tally .plate-name{{margin-bottom:12px}}}}
-/* 一覧のスクロールバーは細くし、地の色に沈める。触れているときだけ少し明るくする（2026-10-22 かしぇ「ブラウザ標準のものを使っていてダサい」）。
-   一覧の端まで来たあとのスクロールは本文へ渡さない（同「本文側がスクロールされるバグ」） */
 aside{{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:{palette.mix("sub", 30)} transparent}}
 aside:hover{{scrollbar-color:{palette.mix("sub", 60)} transparent}}
 aside::-webkit-scrollbar{{width:8px}}
 aside::-webkit-scrollbar-track{{background:transparent}}
 aside::-webkit-scrollbar-thumb{{background:{palette.mix("sub", 30)};border-radius:4px;border:2px solid transparent;background-clip:padding-box}}
 aside:hover::-webkit-scrollbar-thumb{{background-color:{palette.mix("sub", 60)}}}
-/* 右上のボタンの列（アプリとして入れる・感想と要望を送る・ヘルプ）。列ごと画面の右上に固定し、スクロールしても見えるようにする
-   （2026-10-22 かしぇ「スクロールで隠れる位置にあるのよくない」）。入れる・送るはヘルプの隣に並べる（2026-10-25 かしぇ） */
 .tools{{position:fixed;z-index:6;top:max(14px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));
 display:flex;gap:10px;transition:opacity .2s}}
 .tbtn{{position:relative;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;text-decoration:none;cursor:pointer;
@@ -692,7 +687,7 @@ body.open .tools{{opacity:0;pointer-events:none}}
 @media (max-width:760px){{.home .card{{padding:18px 14px 14px}}
  /* スマホの本体は中でスクロールする箱。既定では地の模様が箱に貼りついて札だけが滑るので、模様も一緒に動かす（札はコルク板に留めた標本） */
  main{{background-attachment:local}}
- /* スマホでは帯と一緒に右へずらす。画面に残したまま薄くすると、帯から取り残されて見えた（2026-10-22 かしぇ「ヘルプボタンがズレてた」） */
+ /* スマホでは帯と一緒に右へずらす。画面に残したまま薄くすると、帯から取り残されて見えた */
  .tools{{top:max(10px,env(safe-area-inset-top,0px));transform:translateX(var(--x,0px));transition:transform .25s cubic-bezier(.2,.8,.2,1)}}
  body.open .tools{{opacity:1}}
  body.dragging .tools{{transition:none}}}}
@@ -704,7 +699,7 @@ body.open .tools{{opacity:0;pointer-events:none}}
   box-shadow:inset 0 0 0 1px var(--brass-dark),0 2px 4px {palette.mix("umbra", 60)}}}
  .grip:hover::after,body.dragging .grip::after{{filter:brightness(1.08)}}
 }}
-/* PC の文字の大きさ。スマホに合わせた小さな字（11〜13px）が、PC の距離では読みにくかった（2026-10-22 かしぇ）。
+/* PC の文字の大きさ。スマホに合わせた小さな字（11〜13px）が、PC の距離では読みにくかった。
    明朝の和文は細いので、補助の文字でも 13px を下限にし、本文は 17px に上げる */
 @media (min-width:761px){{
  body{{font-size:17px}}
@@ -732,7 +727,6 @@ header .ttl{font-family:var(--head);font-weight:500;letter-spacing:.04em;font-si
 header .help{flex:none;width:30px;height:30px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--sub);text-decoration:none;font-size:.85rem}
 header .help:hover,header .help:focus-visible{color:var(--ink);border-color:var(--sub)}
 header .menu{display:none;position:relative;width:40px;height:40px;flex:none;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0;cursor:pointer}
-/* 2本線が開くと X に変わる（design-library の menu-cross-morph・makery: translateY＋rotate、0.2s ease-out） */
 header .menu span,header .menu span::before{position:absolute;left:11px;width:18px;height:2px;border-radius:1px;background:var(--ink)}
 header .menu span{top:15px;transition:transform .2s ease-out}
 header .menu span::before{content:"";left:0;top:8px;transition:transform .2s ease-out}
@@ -781,7 +775,7 @@ td.lbl{overflow-wrap:anywhere}
 .topic:target{display:block}
 main:has(.topic:target) .home{display:none}
 /* スクリプトが動くとき（body.js）は、出す札を # ではなく印（.on）で決める。iPhone の録画で、札を切り替えるときに
-   一瞬ホームが映った（2026-10-22 かしぇ）。# の書き換えの途中で、どの札も :target でないコマが描かれたと見ている。
+   一瞬ホームが映った。# の書き換えの途中で、どの札も :target でないコマが描かれたと見ている。
    印は # の書き換えと同じ処理の中で付け替えるので、札の無いコマが描かれない。スクリプトが動かないときは # のまま */
 body.js .topic:target{display:none}
 body.js .topic.on{display:block}
@@ -798,7 +792,7 @@ body.doc .dochud{display:grid!important;transform:translateX(var(--x,0px));trans
 body.doc.open .dochud,body.doc.dragging .dochud{opacity:0;pointer-events:none}
 body.dragging .dochud{transition:none}
 /* パソコンではサイドバーが左に出たままなので、戻るボタンを紙面の左下（サイドバーの右）に置く。
-   画面の左下のままだと、サイドバーの底のページ送りに重なった（2026-10-22 説明の図を撮って見つけた） */
+   画面の左下のままだと、サイドバーの底のページ送りに重なった */
 @media (min-width:761px){body.doc .dochud{left:calc(var(--side,18rem) + 18px)}body.doc.collapsed .dochud{left:18px}}
 /* スマホの本文（.view）は引っぱって更新のために transform を持ち、枠の位置の基準になる。高さを本体いっぱいにしておく */
 @media (max-width:760px){body.doc main{padding:0;overflow:hidden}body.doc .view{height:100%}
@@ -806,7 +800,7 @@ body.dragging .dochud{transition:none}
  .docview iframe{position:absolute;left:0;right:0;top:calc(max(10px,env(safe-area-inset-top,0px)) + 51px);
   height:calc(100% - max(10px,env(safe-area-inset-top,0px)) - 51px)}}
 @media (min-width:761px){body.doc main{padding:0;height:100vh;overflow:hidden}body.doc .view{max-width:none}.docview iframe{height:100vh}}
-/* 項目ごとに下へ細い罫を引いて、行の区切りを見せる（2026-10-22 かしぇ「区分けとかなく並べられてて読みづらい」）。
+/* 項目ごとに下へ細い罫を引いて、行の区切りを見せる。
    罫が項目名と値の間で切れないよう、列の隙間は 0 にして項目名の右の余白で空ける */
 dl.facts{display:grid;grid-template-columns:minmax(0,9rem) minmax(0,1fr);gap:0;margin:8px 0}
 dl.facts dt,dl.facts dd{padding:9px 0;border-bottom:1px solid var(--line)}
@@ -831,29 +825,28 @@ footer{color:var(--sub);font-size:.78rem;margin-top:48px;border-top:1px solid va
  .layout{grid-template-columns:minmax(0,1fr)}
   /* Discord 型（takubase の OverlappingPanes に合わせた）。一覧は下に敷き、頭と本文が右へ退いて見せる */
  /* 上下は画面の安全域（ノッチ・下のバー）の内側に合わせる。Artifact などの枠は :root に安全域ぶんの余白を足すので、
-    一覧だけ端まで伸びると本文より上下に大きく見えた（2026-10-21 かしぇ） */
+    一覧だけ端まで伸びると本文より上下に大きく見えた */
  /* 下端は画面の下まで伸ばす。本文は下の安全域の奥まで続くので、一覧だけ手前で切ると隙間に後ろの地が見えた */
  .side{position:fixed;left:0;top:env(safe-area-inset-top,0px);bottom:0;height:auto;align-self:stretch;width:84vw;z-index:0;border-right:none}
  /* グリッドの子なので、パソコン用の align-self:start が固定配置にも効き、中身の高さ（24px）まで縮んだ。伸ばす指定に戻す */
  header,main{position:relative;z-index:1;transform:translateX(var(--x,0px));transition:transform .25s cubic-bezier(.2,.8,.2,1),border-radius .25s cubic-bezier(.2,.8,.2,1)}
- /* 頭の帯は画面の上に固定する。流れのままだと、下へ読んだあと一覧を開くボタンまで戻らないといけなかった（2026-10-22 かしぇ）。
+ /* 頭の帯は画面の上に固定する。流れのままだと、下へ読んだあと一覧を開くボタンまで戻らないといけなかった。
     固定すると高さを取るので、ボタンと件数を1段に並べる。右端は固定した説明のボタンの分だけ空ける。
-    重なりは本体の縁の影の板（.frame・4）より上の 5。板の内側の影が帯の左端にかかって暗くなり、帯の色がずれて見えた
-    （2026-10-22 かしぇ「ヘッダーは暗くならないようにしたい　色がずれるから」）。説明のボタン（6）はさらに上 */
+    重なりは本体の縁の影の板（.frame・4）より上の 5。板の内側の影が帯の左端にかかって暗くなり、帯の色がずれて見えた。説明のボタン（6）はさらに上 */
  header{position:fixed;top:0;left:0;right:0;z-index:5;flex-wrap:nowrap;
   padding:max(10px,env(safe-area-inset-top,0px)) 68px 10px max(16px,env(safe-area-inset-left,0px))}
- /* 文書はスクロールさせず、本体を画面いっぱいの箱にして中でスクロールさせる（2026-10-22 レビュー: 両者の推奨）。
+ /* 文書はスクロールさせず、本体を画面いっぱいの箱にして中でスクロールさせる。
     前は文書のスクロールのまま、開くたびに body を固定し直し、ページの高さの本体を画面の座標で切り抜いていた。
-    iPhone の Safari で、閉じた直後の約0.3秒、本体と一覧の上半分が描かれず黒く見えた（ops/reviews/2026-10-22-imozuru-dash-mobile-pane.md）。
+    iPhone の Safari で、閉じた直後の約0.3秒、本体と一覧の上半分が描かれず黒く見えた。
     箱にすると、開閉でスクロール位置に触れず、角丸も箱の border-radius で切れる。代わりに Safari のツールバーはスクロールで縮まない。
     開いている間のスクロールは、本体を覆う暗い面（touch-action:none）が受け止める */
  /* 文書がずれる余地を残さない。iPhone の Safari は body の overflow:hidden では指のスクロールを止めず、
     外枠（.layout）の min-height（100vh はツールバーを畳んだ大きいほうの高さ）が見えている範囲より長いぶん、ページ全体が上へずれて
-    ロゴが切れ、下にコルクの帯が出た（2026-10-22 かしぇの実機スクショ）。body は開閉にかかわらず常に画面へ固定し、バウンドも止める */
+    ロゴが切れ、下にコルクの帯が出た。body は開閉にかかわらず常に画面へ固定し、バウンドも止める */
  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
  body{position:fixed;inset:0}
  .layout{min-height:0}
- /* 端を越えて弾ませない。弾むと箱の外の描かれていない所が黒く見えた（2026-10-22 かしぇ「黒い見切れ」）。
+ /* 端を越えて弾ませない。弾むと箱の外の描かれていない所が黒く見えた。
     上端で下へ引いたときは、弾みの代わりに下の「引っぱって更新」を出す */
  main{position:fixed;inset:0;overflow-y:auto;overscroll-behavior:none}
  /* 引っぱって更新。--pull は本文を下げる量、--pp は進み具合（0〜1）。弧が描き上がると矢じりが付き、離せば読み込み直す */
@@ -873,7 +866,7 @@ footer{color:var(--sub);font-size:.78rem;margin-top:48px;border-top:1px solid va
  body.ready .ptr{color:var(--brass-dark)}
  body.refreshing .ptr svg{animation:ptr-spin .8s linear infinite}
  @keyframes ptr-spin{to{rotate:360deg}}
- /* 角丸は開いている間ずっと付け、閉じるときだけ四角へ動かす。開くときに動かすと角が徐々に丸くなって見え（2026-10-21 かしぇ「ずっと角丸にできない？」）、
+ /* 角丸は開いている間ずっと付け、閉じるときだけ四角へ動かす。開くときに動かすと角が徐々に丸くなって見え、
     閉じるときに一度に外すと戻った瞬間に角が切り替わって見えた（同「ダサい」）。遷移は行き先の状態の指定が使われるので、開いた側から border-radius を外す */
  body.open main,body.dragging main{border-radius:34px 0 0 34px;transition-property:transform}
  body.open header,body.dragging header{border-top-left-radius:34px;transition-property:transform}
@@ -884,19 +877,17 @@ footer{color:var(--sub);font-size:.78rem;margin-top:48px;border-top:1px solid va
     本当にはみ出す表だけスクリプトが横スクロールを戻し、そこから始めた操作は表に譲る */
  body.dragging header,body.dragging main,body.dragging .shade{transition:none}
  /* --p は開き具合（0〜1）。ドラッグ中はスクリプトが指の位置から入れ、暗い面と角丸がそれに合わせて濃くなる。
-    開いた瞬間に暗さが最大まで跳ぶと、動きが途切れて見えた（2026-10-21 かしぇ「一瞬で暗くなる」） */
+    開いた瞬間に暗さが最大まで跳ぶと、動きが途切れて見えた */
  body.open{--x:84vw;--p:1;overflow:hidden}
  body.collapsed .layout,.layout{grid-template-columns:minmax(0,1fr)}
  body.collapsed aside{visibility:inherit}
- /* 閉じている間は一覧を隠す。本文がページの下端で終わると、その下に一覧が透けて見えた（2026-10-21 かしぇ）。
+ /* 閉じている間は一覧を隠す。本文がページの下端で終わると、その下に一覧が透けて見えた。
     隠すのは閉じる動きが終わってから（遅らせないと、本体が戻る途中で一覧が消える） */
  .side{visibility:hidden;transition:visibility 0s .3s}
  body.open .side,body.dragging .side{visibility:visible;transition-delay:0s}
- /* 一覧の中身は、開くと奥から手前へ来る（少し小さく・ぼけて・薄い状態から、元の大きさでくっきり）。閉じると奥へ下がりながらぼける
-    （2026-10-22 かしぇ「奥からぼかしを解除しながら出てくる　退場時に奥にぼけていく」）。
+ /* 一覧の中身は、開くと奥から手前へ来る（少し小さく・ぼけて・薄い状態から、元の大きさでくっきり）。閉じると奥へ下がりながらぼける。
     開き具合 --p（0〜1）につなぐので、指で引いている途中も同じ変化が途中まで進む。
-    動かすのは中身の包み（.side-in）1つだけ。ロゴの帯と一覧を別々に縮めると、それぞれの中心へ寄ってばらばらに動いて見えた
-    （同日かしぇ「要素がばらついて縮小拡大しちゃう　全体をってことできない？」）。1つにまとめると、ぼかしの描き直しも1枚で済む。
+    動かすのは中身の包み（.side-in）1つだけ。ロゴの帯と一覧を別々に縮めると、それぞれの中心へ寄ってばらばらに動いて見えた。1つにまとめると、ぼかしの描き直しも1枚で済む。
     開くときは長め（0.34秒・減速）、閉じるときは短く（0.22秒・加速） */
  .side-in{opacity:var(--p,0);filter:blur(calc((1 - var(--p,0)) * 6px));transform:scale(calc(.94 + var(--p,0) * .06));transform-origin:30% 45%;
   transition:opacity .22s cubic-bezier(.4,0,1,1),filter .22s cubic-bezier(.4,0,1,1),transform .22s cubic-bezier(.4,0,1,1)}
@@ -916,13 +907,12 @@ footer{color:var(--sub);font-size:.78rem;margin-top:48px;border-top:1px solid va
  main h2{font-size:1.15rem}
 }
 @media (prefers-reduced-motion:reduce){header,main,.shade,.view,.ptr{transition:none!important}body.refreshing .ptr svg{animation:none}}
-/* --- 標本箱（2026-10-21 協議: カードの一式をやめ、大胆さは詳細の紙面1か所に集める） --- */
-/* ロゴは一覧の頭に固定し、項目はその下へ流れて消える（2026-10-21 かしぇ「ロゴの下をぼけながらフェードアウト」）。
+/* --- 標本箱 --- */
+/* ロゴは一覧の頭に固定し、項目はその下へ流れて消える。
    ロゴの面は一覧の上に重ね、背景のぼかしと地の色を下へ向けて薄くする。一覧はロゴの高さぶん下から始める */
 .brand{position:absolute;top:0;left:0;right:0;height:var(--brand-h);z-index:2;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;padding:18px 18px 0}
 /* ロゴの帯の下端のぼかしと薄れは外した。一覧がスクロールしていた頃、ロゴの下へ流れ込む項目を薄く見せるためのものだった。
-   ページ送りになって項目はロゴの下へ入らなくなり、薄れだけが一覧の先頭に影のようにかかった（2026-10-22 かしぇ「不要な影が一覧の先頭にかかってる」） */
-/* 一覧の検索。打つたびに一覧を絞る。iPhone は 16px 未満の入力欄に触れると画面を拡大するので、スマホでは 16px にする */
+   ページ送りになって項目はロゴの下へ入らなくなり、薄れだけが一覧の先頭に影のようにかかった */
 .find{position:relative;display:flex;align-items:center;align-self:stretch;margin-top:12px;pointer-events:auto}
 .find .lens{position:absolute;left:11px;color:var(--sub);pointer-events:none}
 .find input{width:100%;height:38px;margin:0;padding:0 34px;border:1px solid var(--line);border-radius:8px;
@@ -946,7 +936,7 @@ aside li.off{display:none}
 /* 当たった文字の印。デジタル庁のデザインシステムの検索ハイライト（薄い地＋濃い縁）に合わせ、色は標本の琥珀から取る */
 aside mark{background:color-mix(in oklch,var(--bar) 30%,transparent);color:inherit;border-radius:2px;box-shadow:inset 0 -2px 0 color-mix(in oklch,var(--bar) 85%,transparent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* ページ送り。一覧は画面に収まる分ずつ見せ、中ではスクロールさせない（2026-10-22 かしぇ「多くなってくると画面絶対重くなる」）。
+/* ページ送り。一覧は画面に収まる分ずつ見せ、中ではスクロールさせない。
    PC は一覧の底に、上のロゴの帯と対になる帯を置いて横に並べる。スマホは開いた一覧の右に残る本体の帯へ、× の下に縦に並べる */
 .pager{display:flex;align-items:center;gap:6px;color:var(--sub);font-family:var(--latin);font-variant-numeric:lining-nums tabular-nums}
 .pager button{width:36px;height:36px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--ink);cursor:pointer}
@@ -977,7 +967,7 @@ body.pg-one .pager{display:none}
 }
 @media (prefers-reduced-motion:reduce){.pager.sp{transition:none}}
 .brand .home-link>svg{height:58px;width:auto;max-width:100%;pointer-events:auto}
-/* ロゴを押すとホームへ戻る（2026-10-22 かしぇ）。面は下の一覧を通すので、リンクだけ押せるようにする */
+/* ロゴを押すとホームへ戻る。面は下の一覧を通すので、リンクだけ押せるようにする */
 .brand .home-link{pointer-events:auto;display:inline-flex;border-radius:6px}
 .brand .home-link:focus-visible{outline:2px solid var(--src);outline-offset:4px}
 .brand .ttl{font-family:var(--head);font-size:1.5rem;letter-spacing:.06em;display:block}
@@ -985,34 +975,20 @@ aside{padding-top:calc(var(--brand-h) - 22px)}
 body.collapsed .brand{visibility:hidden}
 @media (max-width:760px){body.collapsed .brand{visibility:inherit}}
 /* スマホでは一覧の地を右へ 48px 延ばす。本体の角を丸く切った外側は一覧の幅より右にあり、
-   延ばさないとそこだけページの地の色が見えた（2026-10-21 かしぇ「角丸の部分の背景色がわかたれて」） */
+   延ばさないとそこだけページの地の色が見えた */
 @media (max-width:760px){.side{box-shadow:48px 0 0 var(--side-bg)}}
-/* head には、ホーム画面の中での見え方を変える指定（apple-mobile-web-app-capable・status-bar-style・theme-color）を置かない。
-   2026-10-22 に時刻の帯の色を合わせようとして足したところ、ホーム画面から開くと下に帯が出て本体が下まで届かなくなった。
-   足す前は下まで伸びていた（かしぇ「サイドバー上部いじる前は下まで伸びてた」）ので、足したものを外して元に戻した。
-   ホーム画面のアイコンは追加したときの指定を覚えているらしく、指定を変えたら追加し直す。
-   安全域があるとき（横向き・ブラウザの全画面）に備え、一覧は上端から敷き、ロゴは安全域の下に置く */
 @media (max-width:760px){.side{top:0;padding-top:env(safe-area-inset-top,0px)}}
-/* 中身の包み。一覧の地（.side）の内側いっぱいに置き、ロゴの帯の基準にする。安全域の分は .side の上の余白で下がる */
 .side-in{position:relative;height:100%}
-/* ホーム画面から開いたとき（body.app・スクリプトが付ける）だけの指定。ブラウザで開いたときの見た目は変えない
-   （2026-10-22 かしぇ「ブラウザで開いたときの見た目には影響しなくてほしくて」）。
-   判定は display-mode の媒体指定ではなく navigator.standalone で行う。iPhone の実機で display-mode:standalone が当たらなかった（同日のスクショ） */
+/* ホーム画面から開いたとき（body.app・スクリプトが付ける）だけの指定。ブラウザで開いたときの見た目は変えない。
+   判定は display-mode の媒体指定ではなく navigator.standalone で行う。iPhone の実機で display-mode:standalone が当たらなかった */
 @media (max-width:760px){
- /* 一覧を時刻の帯の下へ沈んだ板に見せる。左端と上端は画面の端に付けたまま、左上をおよそ半径 47px（iPhone の画面の角と同じくらい）に丸め、
-    左と上の内側に、ほんの少しだけぼかした影を落とす（かしぇ「左上を角丸に」「沈み込むような段差」「左のラインってのはあくまで左端に接地」
-    「しずみこみはハードな影で描写するのみ」「ほんのちょっとだけぼかしいれて」）。
-    角の外にはページの地が見えるので、本体の頭の帯と同じ色にする（かしぇ「左上に出てるコルクは本体画面のヘッダーの色にする」）。
-    角で中身（ロゴの帯の地）がはみ出さないよう、板の外へ出る中身は切る。右へ延ばした地（box-shadow）は切られない */
  :root:has(body.app),body.app{background:var(--paper2)}
  body.app .side{border-top-left-radius:47px;overflow:hidden}
  body.app .side::before{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;pointer-events:none;
   box-shadow:inset 6px 6px 3px color-mix(in oklch,var(--umbra) 85%,transparent)}
 }
-/* 一覧は頭の帯より一段暗い地に置く。本体と一覧の境が見分けやすくなる（2026-10-21 かしぇ「もっと暗い色に」） */
 .side{background:var(--side-bg)}
 :root{--brand-h:172px;}
-/* 折りたたみの中身は、高さと透明度を動かして開閉する（スクリプトが付ける） */
 details.more>.more-body{overflow:hidden}
 /* 折りたたみの三角は自前で描き、開閉に合わせて回す。閉じる動きの間（.closing）は、もう閉じた向きへ戻す */
 summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}
@@ -1025,10 +1001,8 @@ main h2,main h3,aside h2{font-family:var(--head);font-weight:700}
 summary,.note{color:var(--sub)}
 a{color:var(--ink)}
 
-/* 一覧: カードをやめて、罫線で区切った密な目録。左端の太い帯が区切った理由の色＝色で探せる */
 aside ol{gap:0}
 aside a{background:none;border:0;border-radius:0;box-shadow:none;padding:9px 10px 9px 16px;position:relative}
-/* 区切りの罫線は途中から右へ薄れて消える（2026-10-21 かしぇ） */
 aside a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--line) 40%,transparent)}
 aside a::before{content:"";position:absolute;left:2px;top:9px;bottom:9px;width:5px;border-radius:3px;background:var(--c,transparent);box-shadow:0 0 8px -1px var(--c,transparent)}
 aside a.none::before{background:none;border:1px dashed var(--line);width:3px}
@@ -1036,7 +1010,6 @@ aside a:hover,aside a:focus-visible{background:color-mix(in oklch,var(--glass) 5
 aside .m .chip{border:0;background:none;padding:0;color:var(--sub)}
 aside .m .chip::before{display:none}
 
-/* ホーム: 集計は箱に入れず、木の地に直接置く。見出しの書体と罫線で区切り、棒は太くして色の面積を増やす */
 .home .card{background:none;border:0;box-shadow:none;padding:0;margin:36px 0 44px}
 .home .card>h3{font-size:1.25rem;margin:0 0 6px;border-bottom:1px solid var(--line);padding-bottom:6px}
 td.bar span{height:14px;border-radius:0 3px 3px 0;background:var(--bar)}
@@ -1045,31 +1018,23 @@ td.bar.src span{background:var(--src)}
 td.bar.rc1 span,td.bar.rc2 span,td.bar.rc3 span,td.bar.rc4 span{background:var(--c)}
 thead th{border-bottom-color:var(--line)}
 
-/* チップ: 文字は墨のまま、標本の色は点で（文字を系列の色にしない） */
 .chip,.st{border:1px solid var(--line);color:var(--ink);background:color-mix(in oklch,var(--paper2) 45%,transparent)}
 .chip::before,.st::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.35em;vertical-align:.02em;background:var(--c,var(--sub))}
 .chip.none,.st.no{border-style:dashed;color:var(--sub)}
 .rc1{--c:var(--r1)}.rc2{--c:var(--r2)}.rc3{--c:var(--r3)}.rc4{--c:var(--r4)}
 .st{--c:var(--r1)}.st.part{--c:var(--r3);border-style:solid}.st.no{--c:transparent}
 
-/* 詳細とホームの札: コルク板にピンで留めた象牙色の紙。ページの中で一番明るい面＝大胆さはここだけ。
-   紙の繊維は SVG のノイズを一度だけ絵にして敷く（スクロールのたびに計算させない）。
-   紙は板に貼り付いているので、大きくぼけた落ち影は付けない。前は板から浮いて見えた（2026-10-22 かしぇ「コルクにたいしてカードが浮いて影ついてるの意味わかんない」）。
-   影は、紙の縁が板に触れる所の細い影と、下の両角が少し反った所の影（::after）だけにする */
 .topic,.home .card{position:relative;background-color:var(--ivory);color:var(--ivory-ink);border-radius:3px;padding:30px 30px 24px;margin-top:8px;
 background-image:@@PAPER@@;
 box-shadow:0 1px 0 color-mix(in oklch,var(--glass) 50%,transparent) inset,0 0 0 1px color-mix(in oklch,var(--umbra) 16%,transparent),0 1px 2px color-mix(in oklch,var(--umbra) 45%,transparent)}
-/* ピンは上の真ん中に1本。頭は紙の内側に刺さっている位置に置き、右下へ小さな影を落とす。詳細は区切った理由の色、ホームの札は真鍮 */
 .home .card{--c:var(--brass)}
 .topic::before,.home .card::before{content:"";position:absolute;top:8px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;z-index:1;
 background:radial-gradient(circle at 35% 30%,color-mix(in oklch,var(--glass) 80%,transparent),var(--c,var(--ivory-sub)) 45%,var(--paper2) 100%);
 box-shadow:1px 2px 2px color-mix(in oklch,var(--umbra) 55%,transparent)}
-/* 下の両角が板から少し反った影。札のすぐ下に、左右の端だけ濃く、内側へ向けて消える細い帯を置く */
 .topic::after,.home .card::after{content:"";position:absolute;left:3px;right:3px;top:100%;height:9px;pointer-events:none;
 background:radial-gradient(farthest-side at 0 0,color-mix(in oklch,var(--umbra) 50%,transparent),transparent) left top/44px 9px no-repeat,
 radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,transparent),transparent) right top/44px 9px no-repeat}
 .topic h2,.topic a{color:var(--ivory-ink)}
-/* 題の下の問いの全文。見出しより一段小さく、本文と同じ墨で */
 .topic .question{margin:.1rem 0 .3rem;font-size:.95rem;line-height:1.75;color:var(--ivory-ink)}
 .topic .note,.topic dt,.topic summary{color:var(--ivory-sub)}
 .topic .card{background:none;border:0;box-shadow:none;padding:0;margin:22px 0 0}
@@ -1082,10 +1047,7 @@ radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,tran
 /* 画面の切り替えの動きはスクリプトが本文（.view）にだけ付ける。説明の表の分類名は折り返さない */
 .guide td{vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--ivory-line)}.guide td:first-child{white-space:nowrap}
 .guide p,.guide li{line-height:1.8}.guide table{font-size:.85rem}.topic.guide::before{display:none}
-/* 説明の節。流れの各段の下に、それが出る画面の項目を小さく添える。畳んだ中身は札の中で一段下げる */
 .guide .lead{font-size:1.06rem;margin:6px 0 4px}
-/* スキルのフローは段を1つずつ枠で囲み、番号を枠の左に置く（2026-10-22 かしぇ「一個ごとに囲って見やすくする」）。
-   番号は SKILL.md の段と同じく0から数える */
 .guide ol.flow{list-style:none;padding:0;margin:12px 0 4px;counter-reset:step -1}
 .guide ol.flow li{counter-increment:step;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;
  margin:8px 0;padding:11px 14px 12px 12px;border:1px solid var(--ivory-line);border-radius:10px;
@@ -1097,9 +1059,7 @@ radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,tran
 .guide ul.parts b{display:inline-block;min-width:3.2em;margin-right:.6em;font-family:var(--head)}
 .guide details.more{margin-top:10px}.guide details.more .more-body{padding:4px 0 2px 1.1em}
 .guide code{overflow-wrap:anywhere}
-/* 行き先を data-href へ移したリンクにも、押せる印の指の形を出す */
 a[data-href]{cursor:pointer}
-/* 右上のボタンは、パソコンでマウスを乗せると名前の札を下に出す（2026-10-22 かしぇ）。触る画面には乗せる動作が無いので出さない */
 @media (hover:hover){.tbtn::after{content:attr(data-tip);position:absolute;top:calc(100% + 8px);right:0;white-space:nowrap;
  padding:4px 10px;border-radius:6px;background:var(--side-bg);color:var(--ivory);font:500 12.5px/1.5 var(--head),serif;letter-spacing:.08em;
  box-shadow:0 4px 12px -4px color-mix(in oklch,var(--umbra) 70%,transparent);opacity:0;transform:translateY(-3px);
@@ -1120,14 +1080,11 @@ a[data-href]{cursor:pointer}
 .inst-bar .x{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:none;color:var(--ivory-sub);cursor:pointer}
 .inst-bar .x:hover{color:var(--ivory-ink)}
 .inst-bar .x:focus-visible{outline:2px solid var(--beni);outline-offset:1px}
-/* 押せる面のボタン。主の操作は胡桃材の地に象牙の字、そのほかは線だけ */
 .btn{flex:none;min-height:40px;padding:0 18px;border-radius:99px;border:1px solid var(--ivory-line);background:transparent;color:var(--ivory-ink);
  font:600 .92rem/1 var(--head),serif;letter-spacing:.06em;cursor:pointer;transition:transform .15s}
 .btn.pri{background:var(--side-bg);border-color:var(--side-bg);color:var(--ivory)}
 .btn:active{transform:scale(.96)}
 .btn:focus-visible{outline:2px solid var(--beni);outline-offset:2px}
-/* 小窓（感想と要望・アプリとして入れる手順）。標準の dialog を使い、背後を操作できなくする・Esc で閉じる・中でフォーカスを回すのはブラウザに任せる
-   （parts/modal.md の解剖・APG）。見た目は詳細の札と同じ象牙の紙 */
 dialog.dlg{width:min(31rem,calc(100vw - 32px));max-height:calc(100dvh - 48px);padding:0;border:0;border-radius:10px;overflow:auto;overscroll-behavior:contain;
  background-color:var(--ivory);background-image:@@PAPER@@;color:var(--ivory-ink);
  box-shadow:0 0 0 1px var(--ivory-line),0 24px 60px -20px color-mix(in oklch,var(--umbra) 90%,transparent)}
@@ -1147,8 +1104,7 @@ dialog.dlg::backdrop{background:color-mix(in oklch,var(--umbra) 55%,transparent)
 .chips span{display:block;min-width:44px;min-height:36px;padding:6px 14px;text-align:center;border:1px solid var(--ivory-line);border-radius:99px;font-size:.9rem;line-height:1.5;
  transition:background-color .15s,border-color .15s,color .15s,transform .12s}
 .chips input:checked+span{background:var(--side-bg);border-color:var(--side-bg);color:var(--ivory)}
-/* iPhone は押した要素の箱に半透明の黒を一瞬かぶせる。札の上に重ねた四角い入力欄にそれが出て、丸い札に黒い四角が見えた
-   （2026-10-25 かしぇ「種類　評価選択するときのアニメの挙動がなんか変（黒いシカクが一瞬出る）」）。
+/* iPhone は押した要素の箱に半透明の黒を一瞬かぶせる。札の上に重ねた四角い入力欄にそれが出て、丸い札に黒い四角が見えた。
    小窓と帯の中ではそれを消し、押した反応は札が少し縮む動きで出す */
 dialog.dlg *,.inst-bar *{-webkit-tap-highlight-color:transparent}
 .chips input:active+span{transform:scale(.95)}
@@ -1165,22 +1121,18 @@ dialog.dlg *,.inst-bar *{-webkit-tap-highlight-color:transparent}
 .dlg ol.how{margin:0;padding-left:1.4em}
 .dlg ol.how li{margin:.35em 0}
 .dlg [data-plat][hidden]{display:none}
-/* 文書を PDF で保存するボタン。戻るボタンの右に、同じ形で並べる。文書を開いている間だけ出す */
 .docprint{display:none!important;border:0;padding:0;cursor:pointer}
 body.doc .docprint{display:grid!important;left:calc(max(14px,env(safe-area-inset-left,0px)) + 56px);transform:translateX(var(--x,0px));transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .25s}
 body.doc.open .docprint,body.doc.dragging .docprint{opacity:0;pointer-events:none}
 body.dragging .docprint{transition:none}
 @media (min-width:761px){body.doc .docprint{left:calc(var(--side,18rem) + 74px)}body.doc.collapsed .docprint{left:74px}}
 @media (max-width:760px){.inst-bar{gap:10px;padding:10px 8px 10px 12px}.inst-bar .ic{display:none}}
-/* ダッシュボードの画面ごと刷られたとき（ブラウザの印刷を直接使ったときなど）は、一覧・ボタン・帯・地の質感を刷らない
-   （2026-10-25 かしぇ「pdf印刷の時　文字以外の余計な要素がついてくる」） */
 @media print{
  html,body,main{background:none!important}
  .side,header,.tools,.inst-bar,.imz-hud,body.doc .dochud,body.doc .docprint,.ptr,.grip,.shade,.frame,.pager{display:none!important}
  .layout{display:block!important}
  body.doc main{height:auto!important;overflow:visible!important;padding:0!important}
 }
-/* 画面の図。スマホの図は紙の幅いっぱいでも 340px まで（PC で大きく出しすぎない）。番号の丸は絵の中の印と同じ紅紫 */
 .guide figure.shot{margin:14px 0 18px}.guide figure.shot img{display:block;width:auto;max-width:min(100%,560px);max-height:560px;height:auto;border-radius:8px;
  box-shadow:0 0 0 1px var(--ivory-line),0 4px 10px -6px color-mix(in oklch,var(--umbra) 60%,transparent)}
 .guide figure.shot figcaption{margin:0 0 8px;font-family:var(--head);font-weight:700;font-size:1.12rem;letter-spacing:.06em}
@@ -1193,9 +1145,9 @@ body.dragging .docprint{transition:none}
 .grip::before{border-color:var(--sub)}
 header .menu{background:var(--card2);border-color:var(--line)}
 .shade{background:color-mix(in oklch,var(--umbra) 38%,transparent)!important}
-/* 暗い面も本体と同じ角丸にする。四角のままだと、丸く切った角の外の一覧まで暗くなった（2026-10-21 かしぇ「影が角丸の外にもない？」） */
+/* 暗い面も本体と同じ角丸にする。四角のままだと、丸く切った角の外の一覧まで暗くなった */
 @media (max-width:760px){.shade{border-radius:34px 0 0 34px}}
-/* 一覧を開くと、退いた本体の四隅をスマホの画面と同じ角丸に見せる（2026-10-21 かしぇ）。
+/* 一覧を開くと、退いた本体の四隅をスマホの画面と同じ角丸に見せる。
    角は頭と本文の border-radius で丸く切り、外側には後ろの一覧がそのまま見える。
    この面は角丸に沿った内側の影だけを持つ。本体と一緒に動く */
 .frame{display:none}
@@ -1204,17 +1156,14 @@ header .menu{background:var(--card2);border-color:var(--line)}
 @media (max-width:760px){
  .frame{display:block;position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;transform:translateX(var(--x,0px));
  transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .25s cubic-bezier(.2,.8,.2,1);border-radius:34px 0 0 34px;
- /* 角の外側を色で塗ると、その下の一覧の文字が隠れた（2026-10-21 かしぇ「そっちこそ透けて欲しい」）。
-    外へ広がる輪は、一覧の上にはみ出して縁取りに見えた。影は内側だけにする（かしぇ「いい感じだった影」） */
+ /* 角の外側を色で塗ると、その下の一覧の文字が隠れた。
+    外へ広がる輪は、一覧の上にはみ出して縁取りに見えた。影は内側だけにする */
  box-shadow:inset 14px 0 22px -14px color-mix(in oklch,var(--umbra) 90%,transparent)}
- /* 角丸と影は引き始めから出しきる。引いた距離に合わせて出すと、角が徐々に丸くなるように見えた（2026-10-21 かしぇ「ずっと角丸にできない？」） */
+ /* 角丸と影は引き始めから出しきる。引いた距離に合わせて出すと、角が徐々に丸くなるように見えた */
  body.open .frame,body.dragging .frame{opacity:1}
  body.dragging .frame{transition:none}
 }
 @media (max-width:760px){.topic{padding:24px 16px 18px}.topic h2{font-size:1.05rem;font-weight:600;line-height:1.55}}
-/* PC では一覧を画面の上端から下端まで通し、頭の帯は出さない（中身の一覧を開くボタンはスマホだけ）。説明のボタンは画面の右上に固定する。
-   帯を全幅に渡すと、一覧のロゴの上に何も無い段ができた。本文の地は右端まで敷き、読む幅だけ .view で絞って中央に置く
-   （main に最大幅を付けると、その右に別の地が縦の帯になって見えた・2026-10-22 かしぇ「PC 側の UI が終わってる」） */
 @media (min-width:761px){
  header{display:none}
  .layout{min-height:100vh}
@@ -1251,7 +1200,7 @@ var mb=document.querySelector('header .menu'),mn=document.querySelector('main');
 // スマホでは本体が画面いっぱいの箱で、その中がスクロールする。開閉は class を付け替えるだけで、スクロール位置にも角にも触れない
 // （角丸と動きは CSS。前の body の固定と clip-path の切り抜きは、iPhone で閉じた直後に黒い帯を出した）
 // 一覧を開くと履歴を1つ積み、閉じると戻る。iPhone は履歴を戻ったとき、#t-… の札の位置まで本体を自分でスクロールし直し、
-// どこまで読んでいても同じ位置へ飛んだ（2026-10-22 かしぇ「サイドバーから復帰するときのスクロール位置が固定されちゃってて　そこにすっとぶ」）。
+// どこまで読んでいても同じ位置へ飛んだ。
 // ブラウザの位置の復元を止め、開いたときの読む位置を覚えておき、同じ札のまま閉じたらそこへ戻す。
 // 戻る操作の popstate はあとから届くので、閉じた直後の popstate でも戻し、さらに2コマ後にもう一度戻す
 try{history.scrollRestoration='manual'}catch(x){}
@@ -1280,17 +1229,17 @@ document.querySelector('header .menu').addEventListener('click',function(){setOp
 document.querySelector('.shade').addEventListener('click',function(e){if(e.detail>0&&e.timeStamp-endAt<250)return;setOpen(false)});
 // 画面の切り替え（ホーム・各調査・説明）は、どれも同じ1枚の中の節を出し分ける。# に合わせて show() が節に印（.on）を付ける。ページの読み込みは起きない。
 // 動きは1種類にそろえる: 本文（.view）だけを短く薄くしてから差し替え、先頭へ戻して、上から留まるように出す。
-// ページ全体の重ね合わせ（View Transitions）は、一覧が戻る動きと重なって変に見えたのでやめた（2026-10-21 かしぇ）
+// ページ全体の重ね合わせ（View Transitions）は、一覧が戻る動きと重なって変に見えたのでやめた
 var vw=document.querySelector('.view'),RM=matchMedia('(prefers-reduced-motion:reduce)').matches,busy=null,ours=false;
 function top0(){if(m.matches)mn.scrollTop=0;else scrollTo(0,0)}
 function enter(){if(!RM&&vw.animate)vw.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'})}
 // 出す札に印（.on）を付ける。# の書き換えと同じ処理の中で呼び、札の無いコマを描かせない
-// #doc/<調査>/<文書> は、文書を本体の枠（iframe）に開く。ヘッダーと一覧を残したまま読める（2026-10-22 かしぇ「ヘッダーとサイドバー外して　戻るHUD入れる意味ある？」）。
+// #doc/<調査>/<文書> は、文書を本体の枠（iframe）に開く。ヘッダーと一覧を残したまま読める。
 // 開ける文書は、詳細の札の文書のボタン（data-doc）に在るものだけ。窓口（http）のときは ?embed=1 で戻るボタンを外してもらう
 // 枠の中身を差し替えるときは location.replace で読む。src を書き換えると履歴が1つ積まれ、端末の戻るで枠の中だけが戻った
 var dv=document.getElementById('docview'),fr=dv.querySelector('iframe'),cur='';
 // ページの中を移るリンク（調査・ヘルプ・ホーム・文書）は、行き先を data-href へ移して href を外す。href があると、
-// マウスを乗せたときにブラウザが左下に行き先を出し、そこに合言葉つきの URL も見えた（2026-10-22 かしぇ「offれない？」）。
+// マウスを乗せたときにブラウザが左下に行き先を出し、そこに合言葉つきの URL も見えた。
 // スクリプトが動かないときは href のまま普通のリンクとして動く。外したリンクはキーボードで選べるよう tabindex を付ける
 document.querySelectorAll('a[href^="#"],a[data-doc]').forEach(function(a){a.setAttribute('data-href',a.getAttribute('href'));a.removeAttribute('href');
 a.setAttribute('role','link');a.tabIndex=0});
@@ -1345,9 +1294,7 @@ var moved=g0.cur-g0.from,v=g0.v,open;
 if(v===null)v=(g0.lx-g0.kx)/Math.max(1,g0.lt-g0.kt);
 if(Math.abs(v)>=FLICK)open=v>0;else open=g0.from>0?moved>-COMMIT:moved>=COMMIT;setOpen(open)}
 addEventListener('pointerup',end);addEventListener('pointercancel',end);
-// 文書の枠（iframe）の上の指の動きは枠の中の文書が受け取り、ここへは届かない。文書（skin.FRAME_JS）が送ってくる
-// 指の位置を、本体の上の指の動きとして同じ処理に渡す。これで枠の上でも横に引いて一覧を開閉できる
-// （2026-10-22 かしぇ「サイドバー引っ張って開けないのは結構きつい」）。送り主は今の枠の中の文書だけを受ける
+// iframe 内のタッチは親へ伝わらないため、表示中の文書から受け取った座標を親の座標に直す。
 addEventListener('message',function(e){var d=e.data;if(e.source!==fr.contentWindow||!d||d.imz!=='touch')return;var r=fr.getBoundingClientRect();
 var ev={pointerId:'frame',pointerType:'touch',button:0,target:fr,timeStamp:performance.now(),clientX:r.left+d.x,clientY:r.top+d.y,preventDefault:function(){}};
 if(d.type==='down')pdown(ev);else if(d.type==='move')pmove(ev);
@@ -1373,7 +1320,7 @@ else{w=Math.max(200,w);last=w;b.style.setProperty('--side',w+'px');st(String(w))
 // 折りたたみ（details.more）の開閉を、中身の高さと透明度の動きでつなぐ。details は既定では一瞬で開閉する。
 // 札の高さは動かさず、開いたらすぐ最終の高さにして、中身を切り抜きの範囲で上から見せていく。
 // 高さを動かすと、Safari は札の影をコマごとに描き直す。「ほか N 媒体」は画面の10倍ほどの高さがあり、
-// 1コマに約0.36秒かかって、一瞬で切り替わって見えた（2026-10-22 かしぇ「一瞬できりかわるように見えてる」）。
+// 1コマに約0.36秒かかって、一瞬で切り替わって見えた。
 // 見せていくのは画面に見えている範囲だけ。閉じるときも同じ範囲を下から消し、終わってから open を外す
 // 説明の節の画面の図は、見ている端末（760px を境にスマホとパソコン）の組だけを開いたまま残し、もう一方は畳む
 document.querySelectorAll('#guide details[data-dev]').forEach(function(d){if(d.getAttribute('data-dev')!==(matchMedia('(max-width:760px)').matches?'sp':'pc'))d.open=false});
@@ -1391,7 +1338,7 @@ an.onfinish=function(){if(dt.classList.contains('closing')){dt.open=false;dt.cla
 // 一覧の検索とページ送り。項目は消さずに class（.off）で隠す（選んでいる調査の印は :has() で項目を名指ししている）。
 // 検索語は空白で区切り、全部の語がどこかに入っている調査を残す。探す先は 題名 → 題名の側（slug・日付・媒体のホスト）→ 読み（map.md の「読み:」）→ 用語・人・媒体。
 // 題名で当たった所は光らせ、読み・用語・人・媒体で当たったら、その文を項目の下に1行添える（NN/g: 途中で当たる候補は、打った文字のほうを強調する）。
-// 根拠は ~/research/ja-incremental-search（2026-10-22）。1ページの件数は決めず、一覧の高さに収まるまで項目の実際の高さを積んで区切る
+// 1ページの件数は決めず、一覧の高さに収まるまで項目の実際の高さを積んで区切る
 var as=s.querySelector('aside'),ol=as.querySelector('ol'),fi=document.getElementById('find'),fl=fi.parentNode,
 none=as.querySelector('.find-none'),live=document.getElementById('find-n'),pgs=[].slice.call(document.querySelectorAll('.pager'));
 // 文字の畳み方。大文字小文字・カタカナとひらがな・全角と半角の英数を同じにする。1文字を1文字に直すので、当たった位置がそのまま元の文の位置になる
@@ -1510,7 +1457,7 @@ if(window.ResizeObserver)new ResizeObserver(function(){var k=current()||(pages[p
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){paginate(current()||(pages[pi]||[])[0])});
 })();"""
 
-# アプリとして入れる・感想と要望を送る・文書を PDF で保存する（2026-10-25 かしぇ）。SIDE_JS とは別に置き、同じくハッシュで許す
+# アプリとして入れる・感想と要望を送る・文書を PDF で保存する。SIDE_JS とは別に置き、同じくハッシュで許す
 FEATURE_JS = r"""(function(){var b=document.body,RM=matchMedia('(prefers-reduced-motion:reduce)');
 // 出る・消えるの動き（design-library animations/modal-family.md: 開くは下から 16px・0.97 倍から約 0.3 秒で減速、閉じるは 0.2 秒で加速して去る。
 // 開くのと同じ長さで閉じると、操作のあとに待たされる）
@@ -1609,7 +1556,7 @@ def topic_html(t: dict) -> str:
     facts = [("日付", esc(t["date"] or "記録なし")), ("周回数", rounds), ("原文", srcs),
              ("終了理由", (f'<span class="chip {reason_cls(t)}">{esc(t["reason_class"])}</span> '
                                     + esc(t["reason"])) if t["reason"] else "記録なし")]
-    # 台帳の列名は「感覚と合った？」のまま。画面では誰の答えかが分かる名前で出す（2026-10-22 かしぇ）
+    # 台帳の列名は「感覚と合った？」のまま。画面では誰の答えかが分かる名前で出す
     if run.get("感覚と合った？"):
         facts.append(("ユーザーの反応", esc(run["感覚と合った？"])))
     if t["searches"] is not None:
@@ -1619,7 +1566,7 @@ def topic_html(t: dict) -> str:
         facts.append(("検索と取得", line))
     else:
         facts.append(("検索と取得", "記録なし"))
-    # 紙面の「← ホームへ」は置かない。ホームへはロゴで戻る（2026-10-22 かしぇ「ホームへ　のリンク廃止」）
+    # 紙面の「← ホームへ」は置かない。ホームへはロゴで戻る
     out = [f'<section class="topic {reason_cls(t)}" id="t-{esc(t["slug"])}">',
            f"<h2>{esc(title_of(t))}</h2>",
            # 題を見出しにしたときは、問いの全文を見出しのすぐ下に出す（問いは調べる範囲を決める文なので削らない）
@@ -1645,7 +1592,7 @@ def topic_html(t: dict) -> str:
 # 番号は絵の中の印と同じ。意味は絵のすぐ下に文字で書く（絵と説明を離すと、見比べる手間が増える）
 # 説明の節に載せる画面の図の、画面ごとの部品・番号・説明。スマホとパソコンの図はどちらもこの表から作る
 # （make_guide_shots.py が架空の調査を撮り、ここの部品に印を重ねる）。端末ごとに書き分けると、
-# 指す部品と番号がずれた（2026-10-22 かしぇ「スマホとＰＣで解説している内容がバラついてるのがやばい」）。
+# 指す部品と番号がずれた。
 # 両方の端末にある部品は数字（4つ目の欄が空）で、どちらの組にも同じ番号と説明で載る。
 # 片方の端末にしか無い部品（スマホの ☰ と ×、パソコンのつまみ）は、その端末の組にだけ A・B の文字で載せる
 # （同「スマホの＝と×の説明はあるべき　そこは臨機応変でしょ」）。
@@ -1680,7 +1627,7 @@ def shot_html(name: str, caption: str, legend: list[tuple[str, str, str, str]]) 
         return ""
     src = "data:image/webp;base64," + base64.b64encode(png.read_bytes()).decode()
     items = "".join(f'<li><span class="n{"" if n.isdigit() else " only"}">{esc(n)}</span>{esc(t)}</li>' for _, n, t, _ in legend)
-    # 題 → 図 → 番号の説明の順。何の画面かを先に読んでから図を見る（2026-10-22 かしぇ「ガメンタイトル→スクショ→解説がいいな」）
+    # 題 → 図 → 番号の説明の順。何の画面かを先に読んでから図を見る
     return (f'<figure class="shot"><figcaption>{esc(caption)}</figcaption>'
             f'<img src="{src}" alt="{esc(caption)}。番号の印は下の説明と対応しています" loading="lazy"><ol class="legend">{items}</ol></figure>')
 
@@ -1714,22 +1661,21 @@ def sentence_lines(markup: str) -> str:
 
 def guide_html(topics: list[dict]) -> str:
     """画面の説明（同じページの #guide の節）。数え方・分類の規則・操作をここに集め、ほかの画面には書かない。
-    別のファイルにするとページの読み込みで画面が一瞬白くなったので、同じページの中に置く（2026-10-21 かしぇ）。
+    別のファイルにするとページの読み込みで画面が一瞬白くなったので、同じページの中に置く。
 
-    上から読めば、この画面が何のためにあるかから分かるように、全体から詳細へ並べる
-    （2026-10-22 かしぇ「そもそもこのアプリはなんなのか　というところから」「ただし認知負荷は削減」）。
+    上から読めば、この画面が何のためにあるかから分かるように、全体から詳細へ並べる。
     開いたまま読むのは、何の画面か・スキルのフロー・画面構成まで。操作・分類の表・集計方法は畳み、
     要る人だけが開く（慣れた人には要らない説明を押しつけない・~/research/cognitive-load-dataviz）。
     用語はスキルのフローの各段に「画面のどの項目に出るか」として添え、別の用語集は作らない（同じ説明を2か所に置かない）。
-    imozuru そのものの説明は置かない。この画面を開く人は imozuru を使っている（同日かしぇ「要らない」）。
-    文は「です・ます」で、和語に開いた言い方は熟語にする（同日かしぇ「日本語的に開かれた表現は積極的に熟語にする」）"""
+    imozuru そのものの説明は置かない。この画面を開く人は imozuru を使っている。
+    文は「です・ます」で、和語に開いた言い方は熟語にする"""
     n = len(topics)
     with_reason = sum(1 for t in topics if t["reason_class"] != "記録欠落")
     with_hosts = sum(1 for t in topics if t["hosts"])
     with_rounds = sum(1 for t in topics if t["rounds"] is not None)
     fetch_topics = [t for t in topics if t["fetch_ok"] is not None]
     # 分類と状態は、画面に出ているのと同じ札（.chip・status_chip）で見せる。名前の文字だけだと、画面のどれのことか照らし合わせにくい
-    # （2026-10-22 かしぇ「表示してるコンポーネントつかったほうがわかりやすくていい」）
+
     def reason_chip(label: str) -> str:
         return f'<span class="chip {reason_cls({"reason_class": label})}">{esc(label)}</span>'
     rules = "".join(f"<tr><td>{reason_chip(label)}</td><td>{esc(REASON_MEANING.get(label, ''))}</td><td>{esc('・'.join(words))}</td></tr>"
@@ -1752,7 +1698,7 @@ def guide_html(topics: list[dict]) -> str:
         return f'<details class="more"><summary>{summary}</summary><div class="more-body">{body}</div></details>'
 
     # 段は SKILL.md の「流れ」の 0〜4 と同じ番号と順にする。あとで SKILL.md を読む人が対応を取れるように
-    # （2026-10-22 かしぇ「調べものの流れ　←スキルのフロー　とか　がいいかも」）
+
     flow = "".join(f"<li><div class=\"flow-step\">{esc(step)}。<span class=\"to\">{esc(item)}</span></div></li>" for step, item in (
         ("調査する疑問と、回答に必要な論点を3〜6個決定します。論点は「定番の手法は何か」「どこで失敗するか」のように、疑問を分割した小さな設問です", "調査の論点"),
         ("その分野の用語・人物・媒体を探索し、地図（map.md）に記録します。ここまでを0周目と呼びます", "文書の map.md"),
@@ -1768,7 +1714,7 @@ def guide_html(topics: list[dict]) -> str:
               "<li>サイドバーのページは、サイドバー下端のボタンか、サイドバーの上でのホイール操作で送ります。番号を押すと直接入力できます</li>"
               "<li>サイドバー上部のロゴを押すと、ホームへ移動します</li>"
               "<li>配信した画面（<code>--serve</code>）を Chrome か Edge で開くと、右上の入れるボタンでアプリとして入れられます。タスクバーやスタートメニューから、ブラウザを開かずに起動できます</li>")
-    # 両方の端末に共通の操作（2026-10-25 かしぇ「pdf出力」「フィードバック、レビュー送るモーダル」）
+    # 両方の端末に共通の操作
     ops_both = ("<li>文書の表示中は、左下の2つ目のボタンで、その文書を PDF で保存（印刷）できます。根拠の引用は開いた状態で印刷されます</li>"
                 + ("<li>右上の吹き出しのボタンから、作者へ感想・要望を送れます。送るのは書いた内容とバージョン・ブラウザの種類だけです</li>" if feedback_form() else ""))
     ops_sp += ops_both
@@ -1814,14 +1760,14 @@ def home_html(topics: list[dict]) -> str:
     reasons = Counter(t["reason_class"] for t in topics if t["reason_class"] != "記録欠落").most_common()
     hosts = Counter(h for t in topics for h in t["hosts"])
     by_date = [t for t in topics if t["rounds"] is not None]
-    # 見出しは短い熟語にする（2026-10-21 かしぇ「画面に出すタイトルとしては冗長」）。
-    # 画面には数字と見出しだけを置き、数え方や分類の規則は #guide の節に書く（2026-10-21 かしぇ「長々と注釈や操作案内を書きたくない」）
-    # 調査と原文の総数は、ホームの最初の札に大きく置く（2026-10-22 かしぇ「ダッシュボード上の最初の大きな要素にする」）。
+    # 見出しは短い熟語にする。
+    # 画面には数字と見出しだけを置き、数え方や分類の規則は #guide の節に書く
+    # 調査と原文の総数は、ホームの最初の札に大きく置く。
     # 前は頭の帯の小さな文字だった
     total_sources = sum(t["sources"] for t in topics)
     out = ['<section class="home">',
            # 札の頭に画面の名前を置く。ロゴは一覧の上にしかなく、スマホでは一覧を開くまで何の画面か分からない
-           # （2026-10-22 かしぇ「この画面が何であるかを知らせるため」）
+
            '<div class="card tally"><h1 class="plate-name"><span lang="en">imozuru</span> 調査記録</h1>'
            f'<dl><div><dt>トピック</dt><dd><b>{len(topics)}</b>件</dd></div>'
            f'<div><dt>原文</dt><dd><b>{total_sources}</b>本</dd></div></dl></div>',
@@ -1861,7 +1807,7 @@ FIND_NONE = ('<div class="find-none" hidden><p>「<b class="nq"></b>」に当て
 
 def pager_html(kind: str) -> str:
     """一覧のページ送り。PC は一覧の底に横並び（‹ 2 / 4 ›）、スマホは開いた一覧の右の細い帯に、
-    × の下へ縦に並べる（2026-10-22 かしぇ）。番号は押すと打ち込める。中身はスクリプトが入れる"""
+    × の下へ縦に並べる。番号は押すと打ち込める。中身はスクリプトが入れる"""
     prev, nxt = ("M15 6l-6 6 6 6", "M9 6l6 6-6 6") if kind == "pc" else ("M6 15l6-6 6 6", "M6 9l6 6 6-6")
     sep = '<span class="t">/ <span class="pg-t">1</span></span>' if kind == "pc" else '<span class="rule"></span><span class="t pg-t">1</span>'
     return (f'<nav class="pager {kind}" aria-label="サイドバーのページ"><button type="button" data-step="-1" aria-label="前のページ">{chevron(prev)}</button>'
@@ -1941,7 +1887,7 @@ def render(topics: list[dict], root: Path, served: bool = False) -> str:
             + (f'<button class="tbtn fb" id="fb" type="button" aria-haspopup="dialog" aria-label="感想・要望を送る" data-tip="感想・要望を送る">{FEEDBACK_ICON}</button>' if form else "")
             + f'<a class="tbtn help" href="#guide" aria-label="ヘルプ" data-tip="ヘルプ">{HELP_ICON}</a></div>',
             # 文書を本体の枠に開いているときだけ出す戻るボタン。行き先（その文書の調査の札）はスクリプトが入れる
-            # （2026-10-22 かしぇ「戻るHUDは要るね　そのレポートの所属する項目に戻りたい時が絶対ある」）
+
             f'<a class="imz-hud dochud" href="#" aria-label="このトピックの記録へ戻る">{HUD_ICON}</a>',
             f'<button class="imz-hud docprint" type="button" aria-label="この文書を PDF で保存（印刷）">{PRINT_ICON}</button>', PTR_ICON,
             '<div class="layout">',
@@ -1958,11 +1904,11 @@ def render(topics: list[dict], root: Path, served: bool = False) -> str:
     hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(js.encode()).digest()).decode() + "'" for js in (SIDE_JS, FEATURE_JS))
     # フォームの送り先は感想のフォームだけに絞る（form-action は default-src を引き継がないので、書かないと全部の宛先へ送れる）。
     # アプリとして入れる指定は窓口のときだけ読む
-    csp = (f"default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; "
+    csp = (f"default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
            f"frame-src 'self' file:; script-src {hashes}; form-action {'https://docs.google.com' if form else chr(39) + 'none' + chr(39)}"
            + ("; manifest-src 'self'" if served else ""))
     # ホーム画面のアイコン。画面の高さの数え方を変える apple-mobile-web-app-* の指定とは別物で、見た目の大きさには触れない
-    # （apple-mobile-web-app-capable などを足したら、ホーム画面から開いたとき下に帯が出た・2026-10-22）
+    # （apple-mobile-web-app-capable などを足したら、ホーム画面から開いたとき下に帯が出た）
     icon_link = '<link rel="apple-touch-icon" href="apple-touch-icon.png">' if ICON.is_file() else ""
     # アプリの指定は合言葉を持つ相手にだけ返すので、cookie を付けて取りに行かせる（use-credentials）
     if served:
@@ -1971,7 +1917,6 @@ def render(topics: list[dict], root: Path, served: bool = False) -> str:
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="{csp}">
 <title>imozuru 調査記録</title>{skin.HEAD_META}{icon_link}
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500&family=Noto+Serif+JP:wght@400;600&family={THEME["font"]}&display=swap">
 <style>{CSS}{hud_css("dark")}:root{{--bar:{THEME["bar"]};--src:{THEME["src"]};--r1:{THEME["r1"]};--r2:{THEME["r2"]};--r3:{THEME["r3"]};--r4:{THEME["r4"]};--p-r1:{THEME["p-r1"]};--p-r2:{THEME["p-r2"]};--p-r3:{THEME["p-r3"]};--p-r4:{THEME["p-r4"]};--p-bar:{THEME["p-bar"]};--p-src:{THEME["p-src"]};--head:{THEME["head"]},"Hiragino Mincho ProN","Yu Mincho",serif}}{current}</style></head>
 <body>
 {chr(10).join(body)}

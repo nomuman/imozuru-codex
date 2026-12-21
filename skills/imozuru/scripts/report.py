@@ -21,6 +21,7 @@ extracts.json の形（例はリポジトリの examples/demo/extracts.json）:
      "unreached"?: ["..."]}
 """
 
+import argparse
 import html
 import json
 import os
@@ -32,7 +33,7 @@ from pathlib import Path, PureWindowsPath
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import skin  # noqa: E402  見た目（コルク板と象牙の紙）と色は skin.py・palette.py の1か所に置く
 
-# 2026-10-21 まで使っていた状態の言葉。前に書いた extracts.json も読めるよう、新しい言葉に読み替える
+# 旧形式の extracts.json にも対応する
 OLD_STATUS = {"付いた": "根拠あり", "一部だけ": "一部のみ", "付かなかった": "根拠なし"}
 
 # 前後に見せる行数。抜き書きがどんな流れの中にあったかを、ページの中で開いて確かめられるように。
@@ -63,7 +64,7 @@ def verify(src_dir: Path, q: dict) -> tuple[bool, list[str], int, int]:
     # splitlines() はページ区切り（\f）も改行に数え、grep・sed と行番号がずれる。改行だけで数える
     lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
     # 0 や負の行・end が line より前の指定は、前後2行の余裕で原文の頭に寄せると通ってしまい、
-    # 指していない行を「照合済み」と見せる（2026-10-20 のレビュー）。原文の中の行だけを受け付ける
+    # 指していない行を「照合済み」と見せる。原文の中の行だけを受け付ける
     # end が無いか null なら1行だけ（null は前から通っていたので受け付け続ける）
     first = q["line"]
     last = first if q.get("end") is None else q["end"]
@@ -145,32 +146,39 @@ footer{margin-top:2rem;font-size:.8rem}
 """
 
 
+def run_page(filename, build, description, epilog=None):
+    parser = argparse.ArgumentParser(description=description, epilog=epilog, allow_abbrev=False)
+    parser.add_argument("topic", type=Path, help=f"{filename} と sources/ があるフォルダ")
+    parser.add_argument("--check", action="store_true", help="原文と照合し、HTML を書き込まない")
+    args = parser.parse_args()
+    try:
+        return build(args.topic.expanduser(), args.check)
+    except json.JSONDecodeError as error:
+        parser.error(f"{filename} の {error.lineno} 行 {error.colno} 列を確認してください")
+    except (KeyError, TypeError, AttributeError, ValueError):
+        parser.error(f"{filename} の項目とデータ形式を確認してください")
+
+
 def main() -> int:
-    if len(sys.argv) < 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    topic = Path(sys.argv[1]).expanduser()
-    check_only = "--check" in sys.argv
+    return run_page("extracts.json", build, "抜き書きを照合して report.html を作成します。")
+
+
+def build(topic: Path, check_only: bool) -> int:
     data = json.loads((topic / "extracts.json").read_text(encoding="utf-8"))
     src = topic / "sources"
 
     bad, rendered = [], {}
-    groups = [("claims", c) for c in data["claims"]] + [("dis", d) for d in data.get("disagreements", [])]
-    for _, g in groups:
-        for q in g.get("quotes", []):
-            ok, ctx, c0, _ = verify(src, q)
-            if not ok:
-                bad.append(f"{q['file']}:{q['line']}  「{q['text'][:40]}…」")
-            rendered[id(q)] = (ctx, c0)
+    for section in ("claims", "disagreements"):
+        for index, group in enumerate(data.get(section, [])):
+            for quote_index, q in enumerate(group.get("quotes", [])):
+                ok, ctx, c0, _ = verify(src, q)
+                if not ok:
+                    bad.append(f"{section}[{index}].quotes[{quote_index}]")
+                rendered[id(q)] = (ctx, c0)
     if bad:
         print("原文に見つからない抜き書きがある（言い換えか、行番号のずれ）:")
         print("\n".join("  " + b for b in bad))
         return 1
-    total = sum(len(g.get("quotes", [])) for _, g in groups)
-    print(f"照合 OK: 抜き書き {total} 件がすべて原文のとおり")
-    if check_only:
-        return 0
-
     # 冒頭と、論点ごとに1枚ずつの紙にする
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>",
             f'<p class="lead">調べたこと: {esc(data["question"])}</p>',
@@ -199,6 +207,9 @@ def main() -> int:
     body.append(f'<footer>imozuru の抜き書き・原文はこのページと同じ場所の {esc(src.name)}/</footer>')
 
     page = skin.page(f"{data['title']} 抜き書き", "\n".join(body), extra_head=f"<style>{CSS}</style>")
+    print(f"照合 OK: 抜き書き {len(rendered)} 件がすべて原文のとおり")
+    if check_only:
+        return 0
     out = topic / "report.html"
     # 同じ場所に排他的に作り、仕込まれたリンクを踏まず、途中で止まっても前のページを残す
     fd, tmp = tempfile.mkstemp(prefix=".report.html.", suffix=".tmp", dir=out.parent)
@@ -208,11 +219,19 @@ def main() -> int:
         os.replace(tmp, out)
     finally:
         Path(tmp).unlink(missing_ok=True)
-    print(f"→ {out}")
+    print(f"→ {out.name}")
     return 0
 
 
+def command(main):
+    try:
+        return main()
+    except OSError as error:
+        name = Path(error.filename).name if error.filename else "ファイル"
+        print(f"{name} を扱えません。{error.strerror}", file=sys.stderr)
+        return 2
+
+
 if __name__ == "__main__":
-    # 抜き書きの頭を出すので、端末の文字コードに無い字（cp932 の à など）で落ちないようにする
     sys.stdout.reconfigure(errors="replace")
-    sys.exit(main())
+    sys.exit(command(main))

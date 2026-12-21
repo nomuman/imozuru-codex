@@ -1,11 +1,4 @@
-"""imozuru が書き出す文書（抜き書き・詳細レポート・map.md と log.md の表示）の共通の見た目。
-
-履歴ダッシュボードに合わせて、コルク板の地に象牙の紙をピンで留め、その上に中身を載せる
-（2026-10-22 かしぇ「抜き書きと詳細レポートのフォーマットも　ダッシュボード側のデザインに合わせたい」）。
-紙は1つの話題ごとに1枚（.sheet）。色は palette.py の値だけを使い、質感は assets/ の PNG を埋め込む。
-md の表示（md_html）は、map.md・log.md を文字のまま見せていたのを、見出し・箇条書き・表などに組む
-（同日かしぇ「mdはちゃんとプレビューするようにしたい」）。
-"""
+"""抜き書き、詳細レポート、Markdown の共通レイアウト。配色は palette.py の値を使う。"""
 
 import base64
 import html
@@ -18,10 +11,7 @@ import palette
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 HEAD_FONT = '"Shippori Mincho"'
 
-# Google Fonts を読むので、文書の CSP はこの2つの宛先と、質感の data: 画像を許す
-FONT_LINK = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500'
-             '&family=Noto+Serif+JP:wght@400;600&family=Shippori+Mincho:wght@500;700&display=swap">')
-CSP_FONTS = "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:"
+CSP_STYLE = "style-src 'unsafe-inline'; img-src data:"
 
 
 def texture(name: str) -> str:
@@ -113,7 +103,7 @@ details[open]:not(.closing)>summary::before{transform:rotate(90deg)}
 CSS = (CSS.replace("@@VARS@@", SKIN_VARS).replace("@@HEAD@@", HEAD_FONT)
        .replace("@@CORK@@", texture("cork")).replace("@@PAPER@@", texture("paper")))
 
-# 印刷と PDF の見た目（2026-10-25 かしぇ「pdf出力できるといいかも？」）。コルク板と紙の質感・ピン・影は外して白い紙に刷り、
+# 印刷と PDF の見た目。コルク板と紙の質感・ピン・影は外して白い紙に刷り、
 # 戻るボタンと編の切り替えの札は消す。選んでいる編だけを刷り、その編の名前は読み上げ用の見出しを見せて示す。
 # 引用と問いはページの境目で割らない。ダッシュボードは、前に書き出した文書にも同じものを差し込んでから印刷する
 PRINT_CSS = """
@@ -126,7 +116,7 @@ main{max-width:none;padding:0}
 .imz-hud,.tabs,nav,figure.quote>details{display:none!important}
 .lv>h2.sr{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;font-size:1.1rem;margin:0 0 .4rem}
 figure.quote,.quiz,dt,ul.claims li,tr{break-inside:avoid}
-/* 引用は枠と左の線と「原文 N」の札を外し、字下げだけで示す（2026-10-25 かしぇが「引用は字下げだけにする」を選んだ）。
+/* 引用は枠と左の線と「原文 N」の札を外し、字下げだけで示す。
    抜き書き・詳細レポートの見た目の指定はこの後ろに来るので、!important で上書きする */
 figure.quote{background:none!important;border:0!important;border-radius:0!important;padding:0 0 0 1.6em!important;margin:.3rem 0 .9rem!important}
 figure.quote blockquote{border-left:0!important;padding-left:0!important}
@@ -271,7 +261,7 @@ def md_html(text: str) -> str:
         if m:
             flush()
             # 項目は（字下げの幅・ol か ul・本文）で集め、字下げが深い項目は直前の項目の中の入れ子の箇条書きにする
-            # （CHANGELOG の「追加」の下の細目が、平らに並んで親子が見えなかった・2026-10-22）
+
             items, j = [], i
             while j < len(lines):
                 mm = re.match(r"(\s*)([-*+]|\d+[.)])\s+(.*)", lines[j])
@@ -291,7 +281,7 @@ def md_html(text: str) -> str:
     return "\n".join(out)
 
 
-# 折りたたみ（details）の開閉を、高さの動きでつなぐ。details は既定では一瞬で開閉する（2026-10-22 かしぇ「▼要素のアニメーションがそっち側にない」）。
+# 折りたたみ（details）の開閉を、高さの動きでつなぐ。details は既定では一瞬で開閉する。
 # 開くときは開いた高さまで伸ばし（長いほど少し長く・上限 0.42 秒・減速）、閉じるときは見出しの高さまで縮めてから open を外す（0.24 秒）
 DETAILS_JS = ("(function(){var RM=matchMedia('(prefers-reduced-motion:reduce)');"
               "document.querySelectorAll('details').forEach(function(d){var s=d.querySelector('summary'),an=null;if(!s||!d.animate)return;"
@@ -305,12 +295,8 @@ DETAILS_JS = ("(function(){var RM=matchMedia('(prefers-reduced-motion:reduce)');
               "an.onfinish=function(){an=null;d.open=false;d.classList.remove('closing');d.style.overflow=''}}})})})();")
 
 
-# ダッシュボードの本体の枠（iframe）に開かれたときだけ、指の位置を親へ送る。枠の上の指の動きは親に届かず、
-# 横に引いて一覧を開く操作が効かなかった（2026-10-22 かしぇ「サイドバー引っ張って開けないのは結構きつい」）。
-# 送るのは位置だけで、縦のスクロールはこの文書がそのまま受ける。横にスクロールできる表の上で始めた操作は送らない（表に譲る）。
-# ファイルを直接開いた束でも届くよう postMessage で送る。
-# 文書の一番上から下へ引いたときは「引っぱって更新」として引いた量（pull）を送り、この文書のスクロールと弾みは止める
-# （同日かしぇ「引っぱって更新も足して」）。向きは 10px 動くまで決めない（親の本体と同じ）
+# 横スクロールできる表の操作は文書内で扱い、一覧を開くスワイプだけを親に渡す。
+# 引っぱって更新する場合は、文書の先頭からの移動量を親に送る。
 FRAME_JS = ("(function(){if(window.parent===window)return;var on=false,mode='',x0=0,y0=0,top=false;"
             "function post(o){o.imz='touch';parent.postMessage(o,'*')}"
             "function send(k,e){var p=e.changedTouches[0];post({type:k,x:p.clientX,y:p.clientY})}"
@@ -330,9 +316,9 @@ def page(title: str, body: str, extra_head: str = "", scripts: tuple[str, ...] =
     import hashlib
     js = [*scripts, DETAILS_JS, PRINT_JS, FRAME_JS]
     hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'" for s in js)
-    csp = f"default-src 'none'; {CSP_FONTS}; script-src {hashes}"
+    csp = f"default-src 'none'; {CSP_STYLE}; script-src {hashes}"
     tags = "".join(f"<script>{s}</script>" for s in js)
     return (f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<meta http-equiv="Content-Security-Policy" content="{csp}">{HEAD_META}'
-            f"<title>{html.escape(title)}</title>{FONT_LINK}{extra_head}</head>\n<body><main>\n{body}\n</main>{tags}</body></html>\n")
+            f"<title>{html.escape(title)}</title>{extra_head}</head>\n<body><main>\n{body}\n</main>{tags}</body></html>\n")

@@ -28,6 +28,7 @@ digest.json の形:
     文 = {"text", "quotes": [{"file", "line", "end"?, "text"}]}
 """
 
+import argparse
 import base64
 import hashlib
 import json
@@ -60,24 +61,29 @@ def append_records(topic: Path, records: list[dict]) -> int:
     return len(records)
 
 
-def normalize_record(r: dict, round_: int | None, by: str | None) -> dict:
+def normalize_record(r: dict, round_: int | None = None, by: str | None = None) -> dict:
     """形を確かめてそろえる。query と hits が無い記録は受け付けない（空振りは hits を空の配列で書く）。"""
     if not isinstance(r, dict) or not isinstance(r.get("query"), str) or not r["query"].strip():
-        raise ValueError(f"query の無い記録: {json.dumps(r, ensure_ascii=False)[:80]}")
+        raise ValueError("query に検索語を指定してください")
     hits = r.get("hits")
     if not isinstance(hits, list):
-        raise ValueError(f"hits が配列でない（空振りは []）: {r['query']}")
+        raise ValueError("hits に配列を指定してください（該当なしは []）")
     out_hits = []
-    for h in hits:
-        if not isinstance(h, dict) or not isinstance(h.get("url"), str):
-            raise ValueError(f"url の無いヒット: {r['query']}")
+    for index, h in enumerate(hits):
+        if not isinstance(h, dict) or not isinstance(h.get("url"), str) or not h["url"].strip():
+            raise ValueError(f"hits[{index}].url に文字列を指定してください")
         hit = {"title": str(h.get("title") or ""), "url": h["url"]}
-        if h.get("also"):
-            hit["also"] = [str(u) for u in h["also"]]
+        also = h.get("also", [])
+        if not isinstance(also, list) or any(not isinstance(u, str) or not u.strip() for u in also):
+            raise ValueError(f"hits[{index}].also に URL の配列を指定してください")
+        if also:
+            hit["also"] = also
         out_hits.append(hit)
     rnd = r.get("round", round_)
     if type(rnd) is not int:
-        raise ValueError(f"周（round）が整数でない: {r['query']}")
+        raise ValueError("周（round）が整数でないため、0 以上の整数を指定してください")
+    if rnd < 0:
+        raise ValueError("round に 0 以上の整数を指定してください")
     return {"round": rnd, "by": str(r.get("by") or by or "不明"),
             "method": str(r.get("method") or "WebSearch"), "query": r["query"], "hits": out_hits}
 
@@ -93,13 +99,24 @@ def url_key(url: str) -> str:
     return f"{host}{path}" + (f"?{p.query}" if p.query else "")
 
 
-def load_jsonl(path: Path) -> list[dict]:
+def load_jsonl(path: Path, normalize=None) -> list[dict]:
     if not path.is_file():
         return []
     rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            rows.append(json.loads(line))
+    with path.open(encoding="utf-8") as stream:
+        for number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError:
+                raise ValueError(f"{path.name}:{number} JSON の形式を確認してください") from None
+            if not isinstance(item, dict):
+                raise ValueError(f"{path.name}:{number} オブジェクトを指定してください")
+            try:
+                rows.append(normalize(item) if normalize else item)
+            except ValueError as error:
+                raise ValueError(f"{path.name}:{number} {error}") from None
     return rows
 
 
@@ -119,12 +136,11 @@ def sentence_problems(src: Path, where: str, sentences) -> list[str]:
             continue
         quotes = s.get("quotes")
         if not isinstance(quotes, list) or not quotes:
-            bad.append(f"{where} {i}文目「{s['text'][:30]}」: 根拠の引用が無い")
+            bad.append(f"{where} {i}文目: 根拠の引用が無い")
             continue
-        for q in quotes:
+        for j, q in enumerate(quotes, 1):
             if not isinstance(q, dict) or not report.verify(src, q)[0]:
-                loc = f"{q.get('file')}:{q.get('line')}" if isinstance(q, dict) else "?"
-                bad.append(f"{where} {i}文目「{s['text'][:30]}」: 原文に見つからない引用 {loc}")
+                bad.append(f"{where} {i}文目: 原文に見つからない引用（{j}件目）")
     return bad
 
 
@@ -142,19 +158,18 @@ def check(topic: Path, data: dict) -> list[str]:
             bad.append(f"{name}が無い")
             continue
         bad += sentence_problems(src, f"{name}の要旨", lv.get("summary"))
-        for t in lv.get("terms") or []:
-            bad += sentence_problems(src, f"{name}の用語「{t.get('term')}」", t.get("sentences"))
-        for a in lv.get("answers") or []:
-            bad += sentence_problems(src, f"{name}の論点「{a.get('claim')}」", a.get("sentences"))
-        # 確かめる問いの答えも解説と同じく原文で裏づける。問いの文そのものは論点の答えを含まないので照合しない
-        for q in lv.get("quiz") or []:
+        for i, t in enumerate(lv.get("terms") or [], 1):
+            bad += sentence_problems(src, f"{name}の用語{i}", t.get("sentences"))
+        for i, a in enumerate(lv.get("answers") or [], 1):
+            bad += sentence_problems(src, f"{name}の論点{i}", a.get("sentences"))
+        for i, q in enumerate(lv.get("quiz") or [], 1):
             if not isinstance(q, dict) or not str(q.get("q") or "").strip():
-                bad.append(f"{name}の問い: q が無い")
+                bad.append(f"{name}の問い{i}: q が無い")
                 continue
-            bad += sentence_problems(src, f"{name}の問い「{q['q'][:20]}」の答え", q.get("answer"))
-    for c in data.get("claims") or []:
+            bad += sentence_problems(src, f"{name}の問い{i}の答え", q.get("answer"))
+    for i, c in enumerate(data.get("claims") or [], 1):
         if not isinstance(c, dict) or report.OLD_STATUS.get(c.get("status"), c.get("status")) not in CLAIM_STATUS:
-            bad.append(f"論点の状態は {'・'.join(CLAIM_STATUS)} のどれか: {json.dumps(c, ensure_ascii=False)[:60]}")
+            bad.append(f"論点{i}の状態は {'・'.join(CLAIM_STATUS)} のどれかを指定してください")
     if data.get("people_places"):
         bad += sentence_problems(src, "人物と媒体", data["people_places"])
     return bad
@@ -338,7 +353,7 @@ ul.claims li{margin:.35rem 0;display:flex;gap:.5rem;align-items:baseline}
 .st1{border-style:dotted}
 .st2{border-style:dashed;color:var(--sub);border-color:var(--sub)}
 .levels>input{position:absolute;opacity:0;pointer-events:none}
-/* 3編のタブは同じ幅で1段に並べる。折り返すと、スマホで Lv3 だけが2段目に落ちた（2026-10-22 かしぇ） */
+/* 3編のタブは同じ幅で1段に並べる。折り返すと、スマホで Lv3 だけが2段目に落ちた */
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;margin:0;border-bottom:1px solid var(--line)}
 @media (max-width:600px){.tabs label{padding:.4rem .5rem .45rem;font-size:.92rem}.tabs label small{font-size:.62rem;line-height:1.35}}
 /* 紙の中の最初の見出し（要旨など）は、ピンと切り替えの札の下に少し間を取る */
@@ -384,21 +399,17 @@ def build(topic: Path, check_only: bool) -> int:
     data = json.loads((topic / "digest.json").read_text(encoding="utf-8"))
     # 壊れた記録を飛ばすと調査の全件と誤認させるので、理由を出して前のページを残す
     try:
-        records = [normalize_record(r, None, None) for r in load_jsonl(topic / QUERIES)]
+        records = load_jsonl(topic / QUERIES, normalize_record)
+        fetched = fetch_status(load_jsonl(topic / FETCH_LOG))
     except ValueError as e:
-        print(f"{topic / QUERIES} を読めなかった: {e}", file=sys.stderr)
+        print(e, file=sys.stderr)
         return 1
     bad = check(topic, data)
     if bad:
         print("根拠の照合に通らない文がある（根拠が無いか、引用が原文と合わない）:")
         print("\n".join("  " + b for b in bad))
         return 1
-    print(f"照合 OK: 解説の文がすべて原文の引用を持つ・検索の記録 {len(records)}本")
-    if check_only:
-        return 0
-
     src = topic / "sources"
-    fetched = fetch_status(load_jsonl(topic / FETCH_LOG))
     # 冒頭・解説・人物と媒体・未解決の点・調査記録を、それぞれ1枚の紙にする
     nav = ['<a href="#explain">解説</a>']
     sections = [levels_html(src, data)]
@@ -411,7 +422,7 @@ def build(topic: Path, check_only: bool) -> int:
         nav.append('<a href="#open">未解決の点</a>')
     sections.append(records_html(records, fetched))
     nav.append('<a href="#record">調査記録</a>')
-    # 操作の案内は書かない（2026-10-21 かしぇ「長々と注釈や操作案内を書きたくない」）。調査記録が機械の生成であることは見出しの札が示す
+    # 操作の案内は書かない。調査記録が機械の生成であることは見出しの札が示す
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>", overview_html(data),
             "<nav>" + "".join(nav) + "</nav></section>"]
     body += sections
@@ -420,6 +431,9 @@ def build(topic: Path, check_only: bool) -> int:
     # スクリプトは中身のハッシュで許可する（skin.page）。'unsafe-inline' にすると、原文から紛れ込んだ文字列も動きうる
     page = skin.page(f"{data['title']} 詳細レポート", "\n".join(body),
                      extra_head=f"<style>{CSS}</style>", scripts=(REMEMBER_JS,))
+    print(f"照合 OK: 解説の文がすべて原文の引用を持つ・検索の記録 {len(records)}本")
+    if check_only:
+        return 0
     out = topic / "digest.html"
     # 同じ場所に排他的に作り、仕込まれたリンクを踏まず、途中で止まっても前のページを残す
     fd, tmp = tempfile.mkstemp(prefix=".digest.html.", suffix=".tmp", dir=out.parent)
@@ -429,45 +443,43 @@ def build(topic: Path, check_only: bool) -> int:
         os.replace(tmp, out)
     finally:
         Path(tmp).unlink(missing_ok=True)
-    print(f"→ {out}")
+    print(f"→ {out.name}")
     return 0
 
 
 def add(argv: list[str]) -> int:
-    topic = Path(argv[0]).expanduser()
-    round_, by = None, None
-    rest = argv[1:]
-    while rest:
-        flag = rest.pop(0)
-        if flag == "--round" and rest and re.fullmatch(r"[0-9]+", rest[0]):
-            round_ = int(rest.pop(0))
-        elif flag == "--by" and rest:
-            by = rest.pop(0)
-        else:
-            print(f"分からない指定: {flag}", file=sys.stderr)
-            return 2
+    parser = argparse.ArgumentParser(prog="digest.py add", description="標準入力の検索記録を追記します。", allow_abbrev=False)
+    parser.add_argument("topic", type=Path)
+    parser.add_argument("--round", type=int, help="周回番号の既定値")
+    parser.add_argument("--by", help="担当者の既定値")
+    args = parser.parse_args(argv)
+    if args.round is not None and args.round < 0:
+        parser.error("--round は 0 以上の整数で指定してください")
+    topic = args.topic.expanduser()
     try:
         raw = json.loads(sys.stdin.read() or "[]")
-        records = [normalize_record(r, round_, by) for r in (raw if isinstance(raw, list) else [raw])]
-    except ValueError as e:  # 壊れた JSON も ValueError
-        print(f"足せなかった: {e}", file=sys.stderr)
+    except ValueError:
+        print("標準入力の JSON を確認してください", file=sys.stderr)
         return 1
-    topic.mkdir(parents=True, exist_ok=True)
+    records = []
+    for i, row in enumerate(raw if isinstance(raw, list) else [raw], 1):
+        try:
+            records.append(normalize_record(row, args.round, args.by))
+        except ValueError as error:
+            print(f"{i}件目: {error}", file=sys.stderr)
+            return 1
     n = append_records(topic, records)
-    print(f"{n}本を {topic / QUERIES} に足した（ヒット {sum(len(r['hits']) for r in records)}件）")
+    print(f"{n}本を {QUERIES} に足した（ヒット {sum(len(r['hits']) for r in records)}件）")
     return 0
 
 
 def main() -> int:
-    args = sys.argv[1:]
-    if not args:
-        print(__doc__, file=sys.stderr)
-        return 2
-    if args[0] == "add" and len(args) >= 2:
-        return add(args[1:])
-    return build(Path(args[0]).expanduser(), "--check" in args[1:])
+    if sys.argv[1:2] == ["add"]:
+        return add(sys.argv[2:])
+    return report.run_page("digest.json", build, "解説の根拠を照合して digest.html を作成します。",
+                           epilog="検索記録を足す場合は digest.py add --help を参照してください。")
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")
-    sys.exit(main())
+    sys.exit(report.command(main))
