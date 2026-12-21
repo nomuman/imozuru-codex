@@ -103,11 +103,12 @@ python3 skills/imozuru/scripts/dashboard.py ~/research
 ```
 
 This writes `~/research/index.html`.
-The home view summarises why each investigation stopped, where the sources came from, and how many rounds of following citations and links it took.
-Choosing a topic in the sidebar opens its details: research points, rounds, sources, and documents; the detailed report and the extract page open inside the same view.
+Open one of the five most recent topics on the home page, or choose すべての調査を検索 to find an older topic. The charts appear only when the records contain data.
+Each topic lists its documents and questions first. Missing fields are grouped under 記録なし, so a missing count stays distinct from zero.
+
 The sidebar search covers titles, questions, terms, people, and venues, and also matches hiragana and romaji.
 The "?" button at the top right opens the help, which explains each part of the screen.
-While a document is open, the button at the bottom left saves it as a PDF.
+The print button at the top of the document opens the print dialog. Choose Save as PDF if available.
 Report fork bugs and requests in [Issues](https://github.com/nomuman/imozuru-codex/issues).
 The feedback form button is hidden by default. Set `IMOZURU_FEEDBACK_FORM` to a prefilled link for your own Google Form to enable it.
 Include fields for kind (`不具合`, `要望`, or `感想`) and body (`BODY`). Optional fields are rating (`5`), version (`VERSION`), and environment (`ENV`). Set `off` to disable it.

@@ -8,8 +8,7 @@ description: |
 
 # imozuru
 
-知らない分野を、言葉を知らないところから原文にたどりつくまで調べる。
-大事な決まりは2つ。**調べている間は原文を要約せずに保存する**ことと、**止めどきを確信度ではなく証拠で決める**こと。
+問いごとに、どの原文のどの行まで確認できたかを記録する。調査中は原文をそのまま保存し、最後に確認できたことと未確認の点を分けて報告する。
 
 ## Codex で使う
 
@@ -31,12 +30,13 @@ description: |
 各周の終わりと最終回答の前に `python3 "<skill_dir>/scripts/autosave.py" sync "<topic_dir>"` を単独で実行する。保存結果のコピー・commit・push を区別して伝える。
 任意の hooks は対応する読み取り後に初回確認を促し、Stop 時に登録済みの同一セッションだけ保存する。SkillLoad イベントはないため、この最初の操作と明示的な sync は hooks の有無にかかわらず行う。
 
-## なぜこの形か（先に読む）
+## 調査中の判断
 
-- **要約しない理由**: 調べ始めの混乱した段階で詳しくまとめると、早すぎる結論（premature closure）を招いて、調べる過程を妨げる（Kuhlthau 1991）。エージェントが早い周で要約すると、エージェントの見方で結論が固まり、ユーザーが判断に使う細部が抜ける。このスキルは「自分の感覚と AI の調査結果がかみあわない」という経験から生まれた。判断するのは原文を読むユーザーで、エージェントは原文の場所を指すだけ。要約を止めるのは調べている間だけで、止めたあとは詳細レポート（下の節）で解説を書く。止める判定が出たあとなら、要約しても調べる過程を妨げない
-- **決め打ちしない理由**: AI の検索は、方向がいくつもありうる段階で1つを選び、その後の検索も同じ方向へ重ねて失敗する（Zhou ら 2026 HypoSearch）。迷ったら仮説ごとに調べを分けて並べ、比べてから進む
-- **検索語が無いとき**: 引用をたどる方法は、主題を言葉で言い表す問題を避けられる（Bates 1989）。検索語が出てこないときは引用と著者でたどる
-- 理論と原文の場所は `references/theory.md`
+- 早い段階で要約すると、最初の解釈に合う情報だけを拾いやすい。調査中は引用箇所を記録し、解説は調査を終えてから書く（Kuhlthau 1991）。
+- 説明が複数ある場合は仮説ごとに調べる。次の検索語を決める前に、異なる説明を支持する証拠も比べる（Zhou ら 2026 HypoSearch）。
+- 用語が分からなければ、見つけた文献の引用先と著者の別の仕事をたどる（Bates 1989）。
+
+[参考文献と原文の場所](references/theory.md)
 
 ## 置き場
 
@@ -288,10 +288,10 @@ map.md を下の書式で作り、**問い**と、答えるのに要る**論点*
 - 動画の場所は行番号の代わりに時刻で指す（`sources/x.md [12:34]`）
 - `python3 <skill_dir>/scripts/report.py <topic_dir> [--check]`: extracts.json の抜き書きを原文と照合し、合えば report.html にする。`--check` は照合だけ
 - `python3 <skill_dir>/scripts/digest.py add <topic_dir> [--round N] [--by 誰]`: 標準入力の JSON（検索語ごとのヒット）を queries.jsonl に足す。`python3 <skill_dir>/scripts/digest.py <topic_dir> [--check]` は、digest.json の解説の引用を原文と照合し、合えば検索の記録と合わせて digest.html にする
-- `python3 <skill_dir>/scripts/dashboard.py [research_dir] [--runs runs.md]`: 調査の置き場（既定 `~/research`）を走査して、調べものの履歴のページ `index.html` を作る。ホームに区切った理由・原文を取得した媒体・たどった周の数の集計、左の一覧から各調査の詳細（論点・周・原文・文書へのリンク）。数字はフォルダの記録から数え、記録の無い所は「記録なし」と出す
+- `python3 <skill_dir>/scripts/dashboard.py [research_dir] [--runs runs.md]`: 調査の置き場（既定 `~/research`）を走査して、調べものの履歴のページ `index.html` を作る。ホームには最近の調査と、記録のある項目の集計が並ぶ。日付や周回数などの欠損は各調査の「記録なし」で確認できる
 - `python3 <skill_dir>/scripts/dashboard.py [research_dir] --dump`: ファイルを作らず、調査ごとの日付や原文の数をタブ区切りで表示。記録がない欄は `-`、記録上の0件は `0`
-- `python3 <skill_dir>/scripts/dashboard.py [research_dir] --bundle <dir>`: 履歴のページと各調査の文書（詳細レポート・抜き書き・map.md・log.md）だけを `<dir>` に写す。原文（sources/）は写さない。入れたファイルの一覧を出す。束には原文からの引用が入るので、公開の場所へは置かない。スマホで見る載せ方は検討中（下書き）
-- `python3 <skill_dir>/scripts/watch.py add|list|check`: 見張り。RSS / Atom を引いて前回からの新着を出す。検索を使わないので費用はかからず結果も揺れない。DOCTYPE・ENTITY を含むフィードは安全のため読まない。フィードの場所にタブや改行が入っていたら足さない
+- `python3 <skill_dir>/scripts/dashboard.py [research_dir] --bundle <dir>`: 履歴と各調査の文書を `<dir>` に書き出す。`map.md` と `log.md` は元ファイルと閲覧用のHTMLを含む。`sources/` は含まないが、文書には引用がある。出力先は非公開にする
+- `python3 <skill_dir>/scripts/watch.py add|list|check`: 見張り。RSS / Atom を引いて前回からの新着を出す。Web検索は行わず、登録されたフィードを読み取る。DOCTYPE・ENTITY を含むフィードは安全のため読まない。フィードの場所にタブや改行が入っていたら足さない
 - `python3 <skill_dir>/scripts/chain.py find|refs|cites|author [--log <topic_dir> --round N]`: OpenAlex で引用と著者をたどる。`--log` を付けると出した一覧を queries.jsonl に足す。1日 1,000 回まで無料の枠で、プリペイド残高が 0 なら超えても止まるだけ。**API キーや支払いの登録はしない**。古めの論文に強く、新しい論文と同名の多い著者に弱い（author は名前の検索の1位を使うので、同名の別人の論文を返すことがある。出力の「# 別の候補」に別人の ID が並ぶので、所属と論文数で確かめ、違えば `chain.py author A…` で引き直す。ただし OpenAlex の著者の記録は、古い論文ほど当てにならない。著者の欄に ID が無い論文や、同名の何人もの論文を1人にまとめた記録がある（試行では、情報探索の Ellis の 1989 年の論文には ID が無く、1993 年の論文は所属が国際ポテトセンターで論文289本の記録に入っていた）。著者で追うときは、所属先や本人のページにある論文の一覧を検索役に探させ、chain.py author の結果はその一覧と突き合わせる）
 - ファイル名は `<著者>-<年>-<短い題>`、arXiv は `arxiv-<番号>-<短い題>`
 
