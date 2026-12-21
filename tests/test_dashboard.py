@@ -44,7 +44,7 @@ class DashboardTests(unittest.TestCase):
     def collect(self):
         return {t["slug"]: t for t in dash.collect(self.root, dash.load_runs(self.runs_file))}
 
-    def request(self, path="/?k=kk", headers=None, handler=None):
+    def request(self, path="/?k=kk", headers=None, handler=None, body_error=None):
         import io
         from types import SimpleNamespace
 
@@ -57,6 +57,8 @@ class DashboardTests(unittest.TestCase):
                 return io.BytesIO(self.data)
 
             def sendall(self, data):
+                if self.output and body_error is not None:
+                    raise body_error
                 self.output.extend(data)
 
         headers = {"Host": "127.0.0.1:8765", **(headers or {})}
@@ -67,6 +69,14 @@ class DashboardTests(unittest.TestCase):
         head, _, body = bytes(request.output).partition(b"\r\n\r\n")
         lines = head.decode("latin-1").split("\r\n")
         return int(lines[0].split()[1]), dict(line.split(": ", 1) for line in lines[1:]), body
+
+    def test_client_leaving_after_headers_stops_only_its_response(self):
+        handler = dash.make_handler(self.root, [], "kk")
+        for error in (BrokenPipeError, ConnectionResetError):
+            self.assertEqual(self.request(handler=handler, body_error=error)[2], b"")
+        self.assertIn(b"<!doctype html>", self.request(handler=handler)[2])
+        with self.assertRaises(OSError):
+            self.request(handler=handler, body_error=OSError)
 
     def test_malformed_source_urls_still_render_and_serve(self):
         (self.root / "new-topic" / "map.md").write_text(
@@ -257,6 +267,58 @@ class DashboardTests(unittest.TestCase):
         # 「回した人」の列が無い行も列をずらさずに読み、見張りの行より掘った行を使う
         self.assertEqual(t["run"]["周"], "2")
         self.assertEqual(t["reason_class"], "論点充足")
+
+    def test_reason_uses_the_first_available_record(self):
+        folder = self.root / "new-topic"
+        summary = folder / "digest.json"
+        (folder / "extracts.json").write_text('{"stopped":"ぼかしの強さは未確認。"}', encoding="utf-8")
+        for value in (None, "", "   ", 7, ["保留"]):
+            with self.subTest(value=value):
+                summary.write_text(json.dumps({"stopped": value}), encoding="utf-8")
+                self.assertEqual(dash.topic_info(folder, [])["reason"], "ぼかしの強さは未確認。")
+        summary.write_text('{"stopped":"新しい出典を探すため。"}', encoding="utf-8")
+        self.assertEqual(dash.topic_info(folder, [])["reason"], "新しい出典を探すため。")
+        self.assertEqual(self.collect()["new-topic"]["reason"], "論点6/6に原文")
+
+    def test_partial_records_keep_usable_sources_and_claims(self):
+        folder = self.root / "new-topic"
+        (folder / "queries.jsonl").write_text('null\n[]\n{"hits":null}\n{"hits":[{}]}\n', encoding="utf-8")
+        (folder / "fetch-log.jsonl").write_text('3\n{"status":"OK"}\n', encoding="utf-8")
+        (folder / "digest.json").write_text('{"claims":[{}, {"status":[]}, {"claim":42}]}', encoding="utf-8")
+        (folder / "extracts.json").write_text('{"claims":[{"claim":"資料の違い","status":[]}]}', encoding="utf-8")
+        topic = dash.topic_info(folder, [])
+        self.assertEqual((topic["searches"], topic["hits"], topic["fetch_ok"]), (2, 1, 1))
+        self.assertEqual(topic["claims"], [("資料の違い", "未確認")])
+        self.assertIn("結果が残る 1 本でヒット 1 件", dash.topic_html(topic))
+
+    def test_missing_search_results_are_not_reported_as_zero(self):
+        folder = self.root / "new-topic"
+        (folder / "fetch-log.jsonl").write_text('{"status":"FAIL"}', encoding="utf-8")
+        self.assertIn("取得失敗 1", dash.topic_html(dash.topic_info(folder, [])))
+        queries = folder / "queries.jsonl"
+        queries.write_text('{"hits":null}', encoding="utf-8")
+        self.assertNotIn("ヒット 0 件", dash.topic_html(dash.topic_info(folder, [])))
+        queries.write_text('{"hits":[]}', encoding="utf-8")
+        self.assertIn("ヒット 0 件", dash.topic_html(dash.topic_info(folder, [])))
+
+    def test_single_study_shows_findings_instead_of_a_one_bar_chart(self):
+        folder = self.root / "new-topic"
+        (folder / "extracts.json").write_text(json.dumps({
+            "stopped": "色 <赤> の資料に限った。",
+            "claims": [{"claim": "光の散乱 & 波長", "status": "根拠あり"}],
+        }), encoding="utf-8")
+        topic = dash.topic_info(folder, [])
+        home = dash.home_html([topic])
+        self.assertIn("色 &lt;赤&gt; の資料に限った。", home)
+        self.assertIn("光の散乱 &amp; 波長", home)
+        self.assertIn("根拠あり", home)
+        self.assertIn("2 周", home)
+        self.assertNotIn("その他", home)
+        self.assertNotIn("<dt>トピック", home)
+        studies = dash.home_html([topic, self.collect()["empty-topic"]])
+        self.assertIn("<dt>トピック", studies)
+        self.assertIn("その他", studies)
+        self.assertNotIn("資料に限った", studies)
 
     def test_topic_without_records_is_marked_not_zero(self):
         t = self.collect()["empty-topic"]
