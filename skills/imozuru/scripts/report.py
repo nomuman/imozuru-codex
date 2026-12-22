@@ -115,7 +115,7 @@ def quote_html(src_dir: Path, q: dict, ctx: list[str], c0: int) -> str:
 
 # 地と紙と書体は skin.CSS。ここは抜き書きに固有の部品だけ。論点ごとに1枚の紙（.sheet）に載せる
 CSS = skin.CSS + """
-h1{font-size:1.6rem;margin:0 0 .5rem}
+h1{font-size:1.6rem;margin:0 0 .5rem;line-height:1.45;text-wrap:balance}
 h2{font-size:1.2rem;margin:0 0 .4rem}
 .lead{color:var(--sub);margin:.2rem 0}
 .status{display:inline-block;font-size:.8rem;padding:.05rem .55rem;border-radius:99px;border:1px solid var(--accent);color:var(--accent);margin-left:.5rem;vertical-align:middle}
@@ -130,7 +130,7 @@ figcaption{margin-top:.6rem;font-size:.8rem;color:var(--sub);display:flex;flex-w
 code{font-family:ui-monospace,"Cascadia Code",monospace;font-size:.78rem}
 .mark{color:var(--accent)}
 details{margin-top:.5rem;font-size:.8rem}
-summary{cursor:pointer;color:var(--sub)}
+summary{cursor:pointer;color:var(--sub);min-height:44px;padding:.6rem 0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem;line-height:1.6;max-height:22rem;overflow:auto;margin:.4rem 0 0}
 pre span{display:block}
 pre span.hit{background:var(--hit)}
@@ -173,10 +173,8 @@ def build(topic: Path, check_only: bool) -> int:
         print("原文に見つからない抜き書きがある（言い換えか、行番号のずれ）:")
         print("\n".join("  " + b for b in bad))
         return 1
-    # 冒頭と、論点ごとに1枚ずつの紙にする
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>",
             f'<p class="lead">{esc(data["question"])}</p>',
-            f'<p class="note"><strong>調査を終えた理由</strong>　{esc(data["stopped"])}</p>',
             "</section>"]
     for c in data["claims"]:
         status = OLD_STATUS.get(c["status"], c["status"])
@@ -197,7 +195,8 @@ def build(topic: Path, check_only: bool) -> int:
     if data.get("unreached"):
         body.append('<section class="sheet"><h2>未確認の点</h2><ul class="unreached">'
                     + "".join(f"<li>{esc(u)}</li>" for u in data["unreached"]) + "</ul></section>")
-    body.append('<footer>引用の行番号は元の調査フォルダの sources/ を参照しています。</footer>')
+    body.append(f'<section class="sheet"><h2>終了理由</h2><p>{esc(data["stopped"])}</p></section>')
+    body.append('<footer>行番号は調査フォルダの sources/ に対応します。</footer>')
 
     page = skin.page(f"{data['title']} 抜き書き", "\n".join(body), extra_head=f"<style>{CSS}</style>")
     print(f"照合 OK: 抜き書き {len(rendered)} 件がすべて原文のとおり")

@@ -320,6 +320,20 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("その他", studies)
         self.assertNotIn("資料に限った", studies)
 
+    def test_single_study_links_to_its_evidence_and_keeps_records_available(self):
+        topic = self.collect()["new-topic"]
+        topic.update(claims=[("結果", "一部のみ")], reason="比較例がない", docs=[("report.html", "抜き書き")])
+        home = dash.home_html([topic])
+        self.assertIn('href="new-topic/report.html"', home)
+        self.assertIn("<summary>終了理由</summary>", home)
+        self.assertIn("一部のみ", home)
+        detail = dash.topic_html(topic)
+        self.assertLess(detail.index("一部のみ"), detail.index("<summary>調査の記録</summary>"))
+        self.assertIn("比較例がない", detail)
+        topic.update(claims=[], docs=[])
+        self.assertNotIn("report.html", dash.home_html([topic]))
+        self.assertIn('<details class="record" open>', dash.topic_html(topic))
+
     def test_topic_without_records_is_marked_not_zero(self):
         t = self.collect()["empty-topic"]
         self.assertIsNone(t["rounds"])

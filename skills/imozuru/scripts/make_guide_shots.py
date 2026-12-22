@@ -159,6 +159,9 @@ def main() -> int:
                         pg.click(".menu")
                         pg.wait_for_timeout(900)
                     marks = [(sel.format(dev=dev, t=first), n) for sel, n, _, _ in dashboard.screen_parts(legend, dev)]
+                    if key == "topic":
+                        bottom = pg.locator(first).evaluate("el => Math.ceil(el.getBoundingClientRect().bottom)")
+                        clip = (*clip[:3], min(clip[3], bottom + 20 - clip[1]))
                     shoot(pg, assets / f"guide-{dev}-{key}.webp", marks, clip, WIDTH if dev == "sp" else 0)
                     pg.close()
             # README はリポジトリの直下にあるので、図もスキルの外（assets/screenshots/）に置く。スキルを入れた人の手元には要らない

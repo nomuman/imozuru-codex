@@ -19,16 +19,15 @@ From the repository root, run these commands with Python 3.10 or later. This exa
 
 ```sh
 python3 skills/imozuru/scripts/report.py examples/demo --check
-python3 skills/imozuru/scripts/dashboard.py examples --dump
 folder=$(mktemp -d) &&
   folder=$(cd "$folder" && pwd -P) &&
   python3 skills/imozuru/scripts/dashboard.py examples --bundle "$folder" &&
   printf '%s\n' "$folder/index.html"
 ```
 
-The first command checks four excerpts against their source lines. The second lists two source files for `demo`. A dash stands for a missing record, while `0` means the count was zero. Open the printed `index.html` path. Select the title under 最近の調査 (recent topics), then 抜き書き (excerpts). Expand 前後を読む for the surrounding lines. You can also select すべての調査を検索 and type `kage`.
+After the four excerpts pass the check, open the printed `index.html` path. Select 抜き書きを読む, then 前後を読む to read the surrounding lines. Try `kage` in 調査を検索 to find the same topic.
 
-The bundle includes the original `map.md` and an HTML copy for reading in the browser. It omits the `sources/` directory.
+The export includes excerpts, HTML pages and an editable `map.md`. The source folder stays on your machine.
 
 ## Start a study
 
