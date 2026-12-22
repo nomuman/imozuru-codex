@@ -708,7 +708,7 @@ body.open .tools{{opacity:0;pointer-events:none}}
  body.open .tools{{opacity:1}}
  body.dragging .tools{{transition:none}}}}
 @media (min-width:761px){{
- .grip::after{{content:"";position:absolute;top:50%;left:1px;width:10px;height:46px;margin-top:-23px;border-radius:3px;
+ .grip::after{{content:"";position:absolute;top:50%;left:3px;width:10px;height:46px;margin-top:-23px;border-radius:3px;
   background:radial-gradient(circle at 50% 9px,var(--brass-dark) 1.5px,transparent 2.2px),
    radial-gradient(circle at 50% 37px,var(--brass-dark) 1.5px,transparent 2.2px),var(--brass);
   box-shadow:inset 0 0 0 1px var(--brass-dark),0 2px 4px {palette.mix("umbra", 60)}}}
@@ -1144,10 +1144,10 @@ header .menu{background:var(--card2);border-color:var(--line)}
  .layout{min-height:100vh}
  main{max-width:none;padding:74px 28px 64px 24px}
  .view{max-width:60rem;margin-inline:auto}
- .grip{top:0;right:-6px;transform:none;width:12px;height:100%;border:0;border-radius:0;background:none}
- .grip::before{left:5px;top:0;bottom:0;width:0;border:0;border-left:2px solid transparent;transition:border-color .15s}
+ .grip{top:0;right:-20px;transform:none;width:28px;height:100%;border:0;border-radius:0;background:none}
+ .grip::before{left:7px;top:0;bottom:0;width:0;border:0;border-left:2px solid transparent;transition:border-color .15s}
  .grip:hover::before,.grip:focus-visible::before,body.dragging .grip::before{border-left-color:var(--sub)}
- body.collapsed .grip{right:-14px}
+ body.collapsed .grip{right:-28px}
 }
 """
 CSS = CSS.replace("@@DASH_VARS@@", palette.css_vars(palette.DASH))
@@ -1311,15 +1311,51 @@ if(fp>=PULL){b.classList.add('refreshing');pset(PULL);setTimeout(function(){loca
 else end(ev)});var fp=0;
 document.addEventListener('click',function(e){if(e.detail>0&&e.timeStamp-endAt<250){e.preventDefault();e.stopPropagation()}},true);
 b.addEventListener('lostpointercapture',function(e){if(e.target===b)end(e)});
-var d=null;
-g.addEventListener('pointerdown',function(e){if(m.matches)return;d={x:e.clientX,mv:false,w:b.classList.contains('collapsed')?0:W()};e.preventDefault()});
-addEventListener('pointermove',function(e){if(!d)return;var dx=e.clientX-d.x;if(Math.abs(dx)>4&&!d.mv){d.mv=true;b.classList.add('dragging')}if(!d.mv)return;
-b.classList.remove('collapsed');b.style.setProperty('--side',Math.min(520,Math.max(0,d.w+dx))+'px')});
-addEventListener('pointerup',function(e){if(!d)return;var g1=d,dx=e.clientX-g1.x,w=Math.min(520,g1.w+dx);d=null;b.classList.remove('dragging');
-if(!g1.mv){if(b.classList.toggle('collapsed'))st('0');else{b.style.setProperty('--side',last+'px');st(String(last))}return}
-var close=g1.w===0?dx<COMMIT:(w<120||(dx<=-COMMIT&&w<200));
-if(close){b.classList.add('collapsed');b.style.removeProperty('--side');st('0')}
-else{w=Math.max(200,w);last=w;b.style.setProperty('--side',w+'px');st(String(w))}});
+var drag=null,skipClick=false;
+function setSidebar(width){
+  b.classList.toggle('collapsed',!width);
+  g.setAttribute('aria-expanded',String(!!width));
+  if(width){
+    last=width;
+    b.style.setProperty('--side',width+'px');
+  }else b.style.removeProperty('--side');
+  st(String(width));
+}
+g.setAttribute('aria-expanded',String(!b.classList.contains('collapsed')));
+g.addEventListener('click',function(e){
+  if(m.matches||skipClick&&e.detail)return;
+  setSidebar(b.classList.contains('collapsed')?last:0);
+});
+g.addEventListener('pointerdown',function(e){
+  if(m.matches||e.button!==0||drag)return;
+  skipClick=false;
+  drag={id:e.pointerId,x:e.clientX,w:b.classList.contains('collapsed')?0:W()};
+  g.setPointerCapture(e.pointerId);
+});
+g.addEventListener('pointermove',function(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  var dx=e.clientX-drag.x;
+  if(!skipClick&&Math.abs(dx)<=4)return;
+  skipClick=true;
+  b.classList.add('dragging');
+  b.classList.remove('collapsed');
+  b.style.setProperty('--side',Math.min(520,Math.max(0,drag.w+dx))+'px');
+});
+g.addEventListener('pointerup',function(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  var start=drag.w,dx=e.clientX-drag.x,w=Math.min(520,start+dx);
+  drag=null;
+  if(!skipClick)return;
+  b.classList.remove('dragging');
+  var close=start===0?dx<COMMIT:(w<120||(dx<=-COMMIT&&w<200));
+  setSidebar(close?0:Math.max(200,w));
+});
+g.addEventListener('lostpointercapture',function(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  b.classList.remove('dragging');
+  setSidebar(drag.w);
+  drag=null;
+});
 document.querySelectorAll('#guide details[data-dev]').forEach(function(d){if(d.getAttribute('data-dev')!==(matchMedia('(max-width:760px)').matches?'sp':'pc'))d.open=false});
 document.querySelectorAll('details.more').forEach(function(dt){var sm=dt.querySelector('summary'),bd=dt.querySelector('.more-body'),an=null;
 function visible(){return Math.max(1,Math.min(bd.offsetHeight,innerHeight-bd.getBoundingClientRect().top))}
@@ -1419,11 +1455,7 @@ if (findTopics) {
   findTopics.hidden = false;
   findTopics.addEventListener('click',function() {
     if (m.matches) setOpen(true);
-    else if (b.classList.contains('collapsed')) {
-      b.classList.remove('collapsed');
-      b.style.setProperty('--side',last+'px');
-      st(String(last));
-    }
+    else if (b.classList.contains('collapsed')) setSidebar(last);
     fi.focus({preventScroll:true});
     fi.select();
   });
@@ -1918,9 +1950,9 @@ def render(topics: list[dict], root: Path, served: bool = False) -> str:
             f'<button class="imz-hud docprint" type="button" aria-label="この文書を PDF で保存（印刷）">{PRINT_ICON}</button>', PTR_ICON,
             '<div class="layout">',
 
-            f'<div class="side" id="side"><div class="side-in"><div class="brand"><a class="home-link" href="#" aria-label="ホームへ">{logo}</a>{FIND_HTML}</div>'
+            f'<div class="side" id="side"><div class="side-in" id="side-content"><div class="brand"><a class="home-link" href="#" aria-label="ホームへ">{logo}</a>{FIND_HTML}</div>'
             f'<aside><ol>{items}</ol>{FIND_NONE}<p class="sr" id="find-n" aria-live="polite"></p></aside></div>'
-            f'{pager_html("pc")}<button class="grip" type="button" aria-label="サイドバーを開く・閉じる（ドラッグでも動く）"></button></div>',
+            f'{pager_html("pc")}<button class="grip" type="button" aria-controls="side-content" aria-expanded="true" aria-label="サイドバー"></button></div>',
             '<button class="shade" type="button" aria-label="サイドバーを閉じる" tabindex="-1"></button><div class="frame" aria-hidden="true"></div>',
             '<main><div class="view">', home_html(topics), *[topic_html(t) for t in topics],
             f'<section class="topic guide" id="guide">{guide_html(topics)}</section>',
