@@ -103,8 +103,8 @@ python3 skills/imozuru/scripts/dashboard.py ~/research
 ```
 
 This writes `~/research/index.html`.
-Open one of the five most recent topics on the home page, or choose すべての調査を検索 to find an older topic. The charts appear only when the records contain data.
-Each topic lists its documents and questions first. Missing fields are grouped under 記録なし, so a missing count stays distinct from zero.
+Open one of the five most recent topics on the home page, or choose 調査を検索 to find an older topic. The charts appear only when the records contain data.
+Each topic lists its documents and questions first. Expand 調査の記録 to see the stop reason and sources. Missing fields appear under 記録なし, so a missing count stays distinct from zero.
 
 The sidebar search covers titles, questions, terms, people, and venues, and also matches hiragana and romaji.
 The "?" button at the top right opens the help, which explains each part of the screen.

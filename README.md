@@ -19,16 +19,15 @@ Python 3.10以上があれば、リポジトリのルートから通信なしで
 
 ```sh
 python3 skills/imozuru/scripts/report.py examples/demo --check
-python3 skills/imozuru/scripts/dashboard.py examples --dump
 folder=$(mktemp -d) &&
   folder=$(cd "$folder" && pwd -P) &&
   python3 skills/imozuru/scripts/dashboard.py examples --bundle "$folder" &&
   printf '%s\n' "$folder/index.html"
 ```
 
-最初のコマンドで4件の抜き書きが原文と一致するか照合します。次の一覧で `demo` の原文は2件です。`-` は記録がない欄で、0件とは区別しています。最後に表示された `index.html` を開き、最近の調査から「影を2色で塗る順番（架空の例）」→「抜き書き」→「前後を読む」と進んでください。「すべての調査を検索」で「かげ」と入力しても同じ調査を開けます。
+抜き書き4件と原文の照合後、表示された `index.html` を開き、「抜き書きを読む」→「前後を読む」と進みます。「調査を検索」では「かげ」でも見つかります。
 
-「調査の地図」はブラウザで読めます。書き出し先には編集用の `map.md` と閲覧用の `map.md.html` が残ります。原文のフォルダは含めません。
+書き出し先には閲覧用の HTML と編集用の `map.md` が残ります。原文のフォルダは含まず、抜き書きは残ります。
 
 ## 調査を始める
 

@@ -68,7 +68,7 @@ a{color:inherit;text-decoration:none}
 .hit,mark{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
-h1{font-size:1.6rem;margin:0 0 .5rem}
+h1{font-size:1.6rem;margin:0 0 .5rem;line-height:1.45;text-wrap:balance}
 h2{font-size:1.2rem;margin:0 0 .4rem}
 .lead{color:var(--sub);margin:.2rem 0}
 .status{display:inline-block;font-size:.8rem;padding:.05rem .55rem;border-radius:99px;border:1px solid var(--accent);color:var(--accent);margin-left:.5rem;vertical-align:middle}
@@ -83,7 +83,7 @@ figcaption{margin-top:.6rem;font-size:.8rem;color:var(--sub);display:flex;flex-w
 code{font-family:ui-monospace,"Cascadia Code",monospace;font-size:.78rem}
 .mark{color:var(--accent)}
 details{margin-top:.5rem;font-size:.8rem}
-summary{cursor:pointer;color:var(--sub)}
+summary{cursor:pointer;color:var(--sub);min-height:44px;padding:.6rem 0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem;line-height:1.6;max-height:22rem;overflow:auto;margin:.4rem 0 0}
 pre span{display:block}
 pre span.hit{background:var(--hit)}
@@ -95,7 +95,6 @@ footer{margin-top:2rem;font-size:.8rem}
 <section class="sheet">
 <h1>影を2色で塗る順番（架空の例）</h1>
 <p class="lead">暗い色と明るい色のどちらを先に置くと、境目が目立ちにくいか。</p>
-<p class="note"><strong>調査を終えた理由</strong>　どちらの資料にも、ぼかしの強さを変えて比べた記録がなかった。</p>
 </section>
 <section class="sheet"><h2>12例中9例で、暗い色から塗ると継ぎ目が目立ちにくかった<span class="status">根拠あり</span></h2>
 <p class="note">個人の制作記録でも、12人が同じ線画を塗った実験でも、暗い色を先に塗った例で差が出た。</p>
@@ -129,5 +128,6 @@ footer{margin-top:2rem;font-size:.8rem}
 </figure>
 </section>
 <section class="sheet"><h2>未確認の点</h2><ul class="unreached"><li>書き手自身が水彩で塗る順番を試した記録</li></ul></section>
-<footer>引用の行番号は元の調査フォルダの sources/ を参照しています。</footer>
+<section class="sheet"><h2>終了理由</h2><p>どちらの資料にも、ぼかしの強さを変えて比べた記録がなかった。</p></section>
+<footer>行番号は調査フォルダの sources/ に対応します。</footer>
 </main><script>(function(){var RM=matchMedia('(prefers-reduced-motion:reduce)');document.querySelectorAll('details').forEach(function(d){var s=d.querySelector('summary'),an=null;if(!s||!d.animate)return;s.addEventListener('click',function(e){if(RM.matches)return;e.preventDefault();var h0=d.offsetHeight;if(an)an.cancel();var cs=getComputedStyle(d),pad=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth);d.style.overflow='hidden';if(!d.open||d.classList.contains('closing')){d.classList.remove('closing');d.open=true;var h1=d.offsetHeight;an=d.animate([{height:h0+'px'},{height:h1+'px'}],{duration:Math.min(420,200+Math.abs(h1-h0)*.3),easing:'cubic-bezier(.33,1,.68,1)'});an.onfinish=function(){an=null;d.style.overflow=''}}else{d.classList.add('closing');an=d.animate([{height:h0+'px'},{height:(s.offsetHeight+pad)+'px'}],{duration:240,easing:'cubic-bezier(.65,0,.35,1)'});an.onfinish=function(){an=null;d.open=false;d.classList.remove('closing');d.style.overflow=''}}})})})();</script><script>(function(){var opened=[];addEventListener('beforeprint',function(){document.querySelectorAll('details.s:not([open]),details.ans:not([open])').forEach(function(d){d.open=true;opened.push(d)})});addEventListener('afterprint',function(){opened.forEach(function(d){d.open=false});opened=[]})})();</script><script>(function(){if(window.parent===window)return;var on=false,mode='',x0=0,y0=0,top=false;function post(o){o.imz='touch';parent.postMessage(o,'*')}function send(k,e){var p=e.changedTouches[0];post({type:k,x:p.clientX,y:p.clientY})}addEventListener('touchstart',function(e){var w=e.target.closest&&e.target.closest('.tablewrap,pre');on=e.touches.length===1&&!(w&&w.scrollWidth>w.clientWidth);mode='';top=scrollY<=0;if(on){x0=e.touches[0].clientX;y0=e.touches[0].clientY;send('down',e)}},{passive:true});addEventListener('touchmove',function(e){if(!on)return;var p=e.touches[0],dx=p.clientX-x0,dy=p.clientY-y0;if(!mode&&Math.hypot(dx,dy)>=10){mode=top&&dy>0&&Math.abs(dy)>Math.abs(dx)?'pull':'free';if(mode==='pull')y0=p.clientY}if(mode==='pull'){if(e.cancelable)e.preventDefault();post({type:'pull',dy:p.clientY-y0})}else send('move',e)},{passive:false});function up(e){if(!on)return;on=false;if(mode==='pull')post({type:'pullend'});else send('up',e)}addEventListener('touchend',up,{passive:true});addEventListener('touchcancel',up,{passive:true})})();</script></body></html>

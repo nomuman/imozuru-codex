@@ -723,7 +723,7 @@ body.open .tools{{opacity:0;pointer-events:none}}
  td.lbl,td.n,.topic td{{font-size:15.5px}}
  .hosts span{{font-size:13.5px}}
  dl.facts dt,.topic .note,summary{{font-size:14.5px}}
- .topic .docs a{{font-size:15px}}
+ .docs a{{font-size:15px}}
  .topic .card>h3{{font-size:18px}}
 }}
 """
@@ -915,8 +915,8 @@ aside .hit b{font-weight:600;color:var(--ink);margin-right:.6em}
 aside li.off{display:none}
 .find-none{margin:12px 10px 0 16px;color:var(--ink);font-size:.88rem}
 .find-none[hidden]{display:none}
-.find-none p{margin:0 0 4px}.find-none .where{color:var(--sub);font-size:.78rem}
-.find-none button{margin-top:10px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--ink);font:inherit;font-size:.82rem;cursor:pointer}
+.find-none p{margin:0 0 4px}
+.find-none button{min-height:44px;margin-top:10px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--ink);font:inherit;font-size:.82rem;cursor:pointer}
 .find-none button:focus-visible{outline:2px solid var(--src);outline-offset:2px}
 aside mark{background:color-mix(in oklch,var(--bar) 30%,transparent);color:inherit;border-radius:2px;box-shadow:inset 0 -2px 0 color-mix(in oklch,var(--bar) 85%,transparent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -1014,8 +1014,11 @@ box-shadow:0 1px 0 color-mix(in oklch,var(--glass) 50%,transparent) inset,0 0 0 
 .recent strong{font:650 1.16rem/1.55 var(--head)}
 .recent a:hover strong,.recent a:focus-visible strong{text-decoration:underline;text-underline-offset:.2em}
 .recent span{font-size:.9rem;color:var(--ivory-sub)}
-.tally>.claims,.tally>.result{border-top:1px solid var(--line);padding-top:.7rem;overflow-wrap:anywhere}
-.tally>.result{margin:.9rem 0 0;color:var(--ivory-sub);font-size:.95rem}
+.tally>.claims{border-top:1px solid var(--line);padding-top:.7rem;overflow-wrap:anywhere}
+.record{margin-top:1rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.record summary{min-height:44px;padding:.65rem 0;font-weight:600}
+.record p{margin:0}
+.record summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .tally .st{font-size:.8rem}
 .recent a:focus-visible,.home-back:focus-visible,#find-topics:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .topic::before,.home .card::before{content:"";position:absolute;top:8px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;z-index:1;
@@ -1030,8 +1033,8 @@ radial-gradient(farthest-side at 100% 0,color-mix(in oklch,var(--umbra) 50%,tran
 .topic .card{background:none;border:0;box-shadow:none;padding:0;margin:22px 0 0}
 .topic .card>h3{border-bottom-color:var(--ivory-line);font-size:1.02rem}
 .topic .chip,.topic .st,.tally .st{border-color:var(--ivory-line);color:var(--ivory-ink);background:color-mix(in oklch,var(--glass) 45%,transparent)}
-.topic .docs a{background:color-mix(in oklch,var(--glass) 50%,transparent);border:1px solid var(--ivory-line);color:var(--ivory-ink)}
-.topic .docs a:hover,.topic .docs a:focus-visible{border-color:var(--ivory-ink)}
+.docs a{background:color-mix(in oklch,var(--glass) 50%,transparent);border:1px solid var(--ivory-line);color:var(--ivory-ink)}
+.docs a:hover,.docs a:focus-visible{border-color:var(--ivory-ink)}
 .topic .hosts span{border-color:var(--ivory-line);background:color-mix(in oklch,var(--glass) 40%,transparent)}
 .topic .hosts b{color:var(--ivory-sub)}
 .guide td{vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--ivory-line)}.guide td:first-child{white-space:nowrap}
@@ -1258,6 +1261,17 @@ document.addEventListener('click',function(e) {
   swap(h==='#' ? '' : h, m.matches && b.classList.contains('open'));
 });
 
+var openedForPrint=[];
+addEventListener('beforeprint',function(){
+  document.querySelectorAll('.record:not([open])').forEach(function(record){
+    record.open=true;
+    openedForPrint.push(record);
+  });
+});
+addEventListener('afterprint',function(){
+  openedForPrint.forEach(function(record){record.open=false});
+  openedForPrint=[];
+});
 addEventListener('hashchange',function(){show();top0();if(ours){ours=false;return}viewFocus();enter()});
 // 文書の戻るボタンなど、#t-… つきで開いたときも、ブラウザが節の位置まで送るので読み込み後に先頭へ戻す。
 addEventListener('load',function(){if(!location.hash)return;top0();requestAnimationFrame(function(){requestAnimationFrame(top0)})});
@@ -1364,7 +1378,7 @@ if(find(it.s,k,kv))return true;
 m=find(it.rf,k,kv);if(m){if(!hit)hit=['読み',it.r,m[0],m[1]];return true}
 for(var i=0;i<it.w.length;i++){m=find(it.w[i][2],k,kv);if(m){if(!hit)hit=[it.w[i][0],it.w[i][1],m[0],m[1]];return true}}return false});
 mark(it.q,it.t,ok?rs:[]);setHit(it,ok&&hit);if(ok)shown.push(it)});
-none.hidden=shown.length>0;none.querySelector('.nq').textContent=fi.value;live.textContent=q.length?shown.length+'件':'';fl.classList.toggle('has',fi.value!=='')}
+none.hidden=shown.length>0;live.textContent=q.length?shown.length+'件':'';fl.classList.toggle('has',fi.value!=='')}
 function room(){var cs=getComputedStyle(as);return as.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)}
 function paginate(keep){if(as.clientWidth<120)return;var H=room();stop();
 items.forEach(function(it){it.li.classList.add('off')});shown.forEach(function(it){it.li.classList.remove('off')});
@@ -1565,7 +1579,7 @@ def topic_html(t: dict) -> str:
 
     title = title_of(t)
     out = [f'<section class="topic {reason_cls(t)}" id="t-{esc(t["slug"])}">',
-           '<a class="home-back" href="#">← 調査記録に戻る</a>',
+           '<a class="home-back" href="#">← 一覧</a>',
            f"<h2>{esc(title)}</h2>"]
     if t["question"] and t["question"] != title:
         out.append(f'<p class="question">{esc(t["question"])}</p>')
@@ -1574,17 +1588,18 @@ def topic_html(t: dict) -> str:
         for name, label in t["docs"]:
             path = esc(t["slug"] + "/" + name)
             links.append(f'<a href="{path}" data-doc="{path}">{esc(label)}</a>')
-        out.append('<div class="card"><h3>文書</h3><div class="docs">' + "".join(links) + "</div></div>")
+        out.append('<div class="docs">' + "".join(links) + "</div>")
 
     if t["claims"]:
         out.append('<div class="card"><h3>調査の論点</h3>' + claim_list(t["claims"]) + "</div>")
-    out.append('<div class="card"><h3>調査の記録</h3><dl class="facts">'
+    expanded = "" if t["claims"] or t["docs"] else " open"
+    out.append(f'<details class="record"{expanded}><summary>調査の記録</summary><dl class="facts">'
                + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts)
-               + "</dl></div>")
+               + "</dl>")
     if t["hosts"]:
         out.append('<div class="card"><h3>取得元</h3><div class="hosts">'
                    + "".join(f"<span>{esc(h)}<b>{n}</b></span>" for h, n in Counter(t["hosts"]).most_common()) + "</div></div>")
-    out.append("</section>")
+    out.append("</details></section>")
     return "\n".join(out)
 
 
@@ -1593,16 +1608,16 @@ def topic_html(t: dict) -> str:
 GUIDE_SCREENS = [
     ("home", "ホーム", [(".inst", "1", "アプリとして入れる。配信した画面（--serve）で開いたときに表示します", ""),
                        (".fb", "2", "作者へ感想・要望を送る。送り先のフォームがあるときに表示します", ""), (".help", "3", "ヘルプを表示", ""),
-                       (".card.tally", "4", "最近の調査は題名から開けます。1件だけのときは論点を、複数あればトピックと原文の総数を表示します", ""),
+                       (".card.tally", "4", "最近の調査。1件なら論点、複数なら件数と原文の総数を表示", ""),
                        (".menu", "A", "サイドバーを表示", "sp")]),
     ("side", "サイドバー", [(".home-link", "5", "ロゴ。押すとホームへ移動します", ""), (".find", "6", "検索欄", ""),
                            (".pager.{dev}", "7", "ページ送り", ""),
                            ("aside li:first-child a", "8", "トピック1件。題名と日付。左端の色は終了理由の分類", ""),
                            (".menu", "B", "サイドバーを閉じる", "sp"),
                            (".grip", "A", "サイドバーの幅を調整するつまみ。押すと折り畳みます", "pc")]),
-    ("topic", "トピック詳細", [("{t} .docs", "9", "ここから文書を開きます", ""),
-                      ("{t} ul.claims", "10", "論点ごとに原文があるかを確認できます", ""),
-                      ("{t} dl.facts", "11", "トピックの記録", "")]),
+    ("topic", "トピック詳細", [("{t} .docs", "9", "文書を開く", ""),
+                      ("{t} ul.claims", "10", "論点と根拠の有無", ""),
+                      ("{t} .record summary", "11", "終了理由や取得元を確認", "")]),
     ("doc", "文書閲覧", [(".docview iframe", "12", "表示中の文書", ""), (".dochud", "13", "トピック詳細へ戻る", ""),
                      (".docprint", "14", "この文書を PDF で保存（印刷）", "")]),
 ]
@@ -1722,7 +1737,7 @@ def guide_html(topics: list[dict]) -> str:
               "<li>台帳記載の周回数・原文数が集計値と異なる場合のみ、括弧で台帳の値を併記します</li>"
               "<li>「記録なし」は、0 と区別するための表示です</li></ul>")
     return sentence_lines(f"""<h2><span lang="en">imozuru</span> 調査記録とは</h2>
-<p class="lead">最近の調査はホームで題名を選んで開きます。古い調査は「すべての調査を検索」で、題名や用語から探せます。抜き書きの「前後を読む」を開くと、引用の前後の行も読めます。</p>
+<p class="lead">題名を選んで開きます。古い調査は「調査を検索」から。抜き書きで「前後を読む」を選ぶと、引用の前後が開きます。</p>
 <div class="card"><h3>調査の手順</h3>
 <p>それぞれの手順で残る記録と、画面上の表示名を示します。</p>
 <ol class="flow" start="0">{flow}</ol></div>
@@ -1745,7 +1760,7 @@ def home_html(topics: list[dict]) -> str:
     out = ['<section class="home">',
            '<div class="card tally"><h1 class="plate-name"><span lang="en">imozuru</span> 調査記録</h1>']
     if not topics:
-        out.append('<p>まだ調査はありません。読み込み先の各フォルダに調査の地図（map.md）を置くと、ここから開けます。</p></div></section>')
+        out.append('<p>調査はまだありません。調査ごとにフォルダを作り、map.md を置いてください。</p></div></section>')
         return "\n".join(out)
 
     single = len(topics) == 1
@@ -1754,7 +1769,7 @@ def home_html(topics: list[dict]) -> str:
         out.append(f'<dl><div><dt>トピック</dt><dd><b>{len(topics)}</b>件</dd></div>'
                    f'<div><dt>原文</dt><dd><b>{total}</b>本</dd></div></dl>')
     out.append('<div class="recent-head"><h2>最近の調査</h2>'
-               '<button type="button" id="find-topics" hidden>すべての調査を検索</button></div><ul class="recent">')
+               '<button type="button" id="find-topics" hidden>調査を検索</button></div><ul class="recent">')
     for t in topics[:5]:
         info = [t["date"], f'原文 {t["sources"]}本']
         if t["claims"]:
@@ -1768,8 +1783,15 @@ def home_html(topics: list[dict]) -> str:
         study = topics[0]
         if study["claims"]:
             out.append(claim_list(study["claims"][:3]))
+        for name, label in study["docs"]:
+            if name in {"report.html", "digest.html"}:
+                path = esc(study["slug"] + "/" + name)
+                out.append(f'<div class="docs"><a href="{path}" data-doc="{path}">{esc(label)}を読む</a></div>')
+                break
         if study["reason"]:
-            out.append(f'<p class="result">終了理由　{esc(study["reason"])}</p>')
+            expanded = "" if study["claims"] else " open"
+            out.append(f'<details class="record"{expanded}><summary>終了理由</summary>'
+                       f'<p>{esc(study["reason"])}</p></details>')
     out.append('</div>')
 
     reasons = Counter(t["reason_class"] for t in topics if t["reason_class"] != "記録欠落")
@@ -1805,10 +1827,8 @@ FIND_HTML = ('<label class="find"><svg class="lens" viewBox="0 0 24 24" width="1
              f'<button type="button" class="clear" aria-label="検索語を消す">{chevron("M7 7l10 10M17 7L7 17")}</button></label>')
 
 
-# 0件のとき。無かったことと打った語をはっきり出し、次の一手（語を消す）を添える。どこを探したかも書く
-# （NN/g 2014「Clearly explain that there are no matching results」・ビービット 2007「次にどういうアクションを取ればよいか」）
-FIND_NONE = ('<div class="find-none" hidden><p>「<b class="nq"></b>」に当てはまるトピックはない</p>'
-             '<p class="where">題名・疑問・読み・用語・人・媒体から探した</p><button type="button">検索語を消す</button></div>')
+FIND_NONE = ('<div class="find-none" hidden><p>該当する調査はありません</p>'
+             '<button type="button">検索語を消す</button></div>')
 
 
 def pager_html(kind: str) -> str:
