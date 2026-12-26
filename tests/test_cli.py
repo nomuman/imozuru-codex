@@ -46,7 +46,8 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(result.stdout.split("\t")[:4], ["books", "-", "-", "0"])
         self.assertFalse((self.root / "index.html").exists())
 
-    def test_generated_pages_do_not_fetch_remote_fonts(self):
+    def test_generated_pages_embed_line_seed_jp_without_remote_fonts(self):
+        import base64
         demo = self.root / "demo"
         shutil.copytree(SCRIPTS.parents[2] / "examples/demo", demo)
         (demo / "report.html").unlink()
@@ -55,6 +56,13 @@ class CommandTest(unittest.TestCase):
                 result = self.command(command, directory)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 page = (self.root / directory / (name + ".html")).read_text(encoding="utf-8")
+                self.assertIn("font-src data:;", page)
+                self.assertIn('font-family:"LINE Seed JP"', page)
+                self.assertEqual(page.count("data:font/woff2;base64,"), 1)
+                data = page.split("data:font/woff2;base64,", 1)[1].split(")", 1)[0]
+                font = SCRIPTS.parent / "assets/LINESeedJP-Regular.woff2"
+                self.assertTrue(base64.b64decode(data, validate=True) == font.read_bytes())
+                self.assertIn("© LY Corporation", page)
                 self.assertFalse("fonts.googleapis.com" in page)
                 self.assertFalse("fonts.gstatic.com" in page)
 

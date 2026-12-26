@@ -99,7 +99,7 @@ for (const [sel, n] of marks) { const el = document.querySelector(sel); if (!el)
   dot.textContent = n;
   dot.style.cssText = `position:fixed;left:${Math.max(2, r.left - 14)}px;top:${Math.max(2, r.top - 14)}px;width:30px;height:30px;`
     + (/^[0-9]+$/.test(n) ? `background:${c};color:#fff;box-shadow:0 0 0 2px #fff;` : `background:#fff;color:${c};box-shadow:inset 0 0 0 2.5px ${c},0 0 0 2px #fff;`)
-    + `border-radius:50%%;font:700 18px/30px system-ui,sans-serif;text-align:center;`
+    + `border-radius:50%%;font:700 18px/30px "LINE Seed JP";text-align:center;`
     + `z-index:100000`;
   document.body.append(box, dot); } }""" % palette.SWATCH["beni"]
 

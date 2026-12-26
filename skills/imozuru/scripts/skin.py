@@ -1,6 +1,7 @@
 """抜き書き、詳細レポート、Markdown の共通レイアウト。配色は palette.py の値を使う。"""
 
 import base64
+from functools import lru_cache
 import html
 import re
 from pathlib import Path
@@ -9,9 +10,19 @@ from urllib.parse import urlsplit
 import palette
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-HEAD_FONT = '"Shippori Mincho"'
 
-CSP_STYLE = "style-src 'unsafe-inline'; img-src data:"
+CSP_STYLE = "style-src 'unsafe-inline'; font-src data:; img-src data:"
+
+
+@lru_cache(maxsize=1)
+def font_style() -> str:
+    """ダッシュボードも単体の文書も、オフラインで同じ書体を使う。"""
+    font = base64.b64encode((ASSETS / "LINESeedJP-Regular.woff2").read_bytes()).decode("ascii")
+    license_text = (ASSETS.parent / "LINE-Seed-JP-OFL.txt").read_text(encoding="utf-8")
+    return (f'<style id="imz-font">/*\n{license_text}*/\n'
+            '@font-face{font-family:"LINE Seed JP";font-display:block;'
+            f'src:url(data:font/woff2;base64,{font}) format("woff2")}}\n'
+            'html,body,button,input,select,textarea,pre,code,kbd,samp{font-family:"LINE Seed JP"}</style>')
 
 
 def texture(name: str) -> str:
@@ -52,13 +63,13 @@ SKIN_VARS = (palette.css_vars(palette.DOC_LIGHT)
                                  "pin-dark": "walnut-2", "on-cork": "ivory-5"}))
 
 CSS = """
-:root{@@VARS@@--head:@@HEAD@@,"Hiragino Mincho ProN","Yu Mincho",serif;--serif:"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif;color-scheme:light}
+:root{@@VARS@@color-scheme:light}
 *{box-sizing:border-box}
 html{background:var(--cork)}
 body{margin:0;background-color:var(--cork);background-image:@@CORK@@;background-size:240px 240px;color:var(--ink);
-font-family:var(--serif);line-height:1.85;font-size:16px}
+line-height:1.85;font-size:16px}
 main{max-width:48rem;margin:0 auto;padding:2.4rem max(14px,env(safe-area-inset-right,0px)) 6rem max(14px,env(safe-area-inset-left,0px))}
-h1,h2,h3,h4{font-family:var(--head);font-weight:700;letter-spacing:.03em}
+h1,h2,h3,h4{font-weight:700;letter-spacing:.03em}
 /* 1枚の紙。ダッシュボードの札と同じく、板に貼り付いた紙として縁の細い影だけを落とし、上の真ん中を真鍮のピンで留める。
    下の両角だけ少し反った影を付ける */
 .sheet{position:relative;background-color:var(--bg);background-image:@@PAPER@@;color:var(--ink);border-radius:3px;
@@ -89,8 +100,10 @@ details[open]:not(.closing)>summary::before{transform:rotate(90deg)}
 .md li.task{list-style:none;margin-left:-1.3rem}
 .md .box{display:inline-block;width:1.05em;height:1.05em;margin-right:.45em;vertical-align:-.15em;border:1px solid var(--sub);border-radius:3px;text-align:center;line-height:1;font-size:.85em}
 .md .box.on{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.md .box .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.md .box.on::before{content:"";display:inline-block;width:.3em;height:.56em;border:solid currentColor;border-width:0 .13em .13em 0;transform:rotate(45deg);vertical-align:.1em}
 .md a{color:var(--accent);overflow-wrap:anywhere}
-.md code{font-family:ui-monospace,"Cascadia Code",monospace;font-size:.82em;background:color-mix(in oklch,var(--line) 45%,transparent);padding:0 .25em;border-radius:3px}
+.md code{font-size:.82em;background:color-mix(in oklch,var(--line) 45%,transparent);padding:0 .25em;border-radius:3px}
 .md pre{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.7rem .9rem;overflow:auto;font-size:.8rem;line-height:1.6;max-height:none}
 .md pre code{background:none;padding:0}
 .md blockquote{margin:.6rem 0;padding-left:.9rem;border-left:3px solid var(--accent);color:var(--sub)}
@@ -100,7 +113,7 @@ details[open]:not(.closing)>summary::before{transform:rotate(90deg)}
 .md th,.md td{border-bottom:1px solid var(--line);padding:.3rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .md th{font-weight:600;color:var(--sub);white-space:nowrap}
 """
-CSS = (CSS.replace("@@VARS@@", SKIN_VARS).replace("@@HEAD@@", HEAD_FONT)
+CSS = (CSS.replace("@@VARS@@", SKIN_VARS)
        .replace("@@CORK@@", texture("cork")).replace("@@PAPER@@", texture("paper")))
 
 # 印刷と PDF の見た目。コルク板と紙の質感・ピン・影は外して白い紙に刷り、
@@ -187,7 +200,7 @@ def _item(text: str) -> str:
     if not t:
         return f"<li>{inline(text)}"
     on = t.group(1) in "xX"
-    mark = "✓" if on else ("〜" if t.group(1) == "~" else "")
+    mark = '<span class="sr">完了</span>' if on else ("〜" if t.group(1) == "~" else "")
     return f'<li class="task"><span class="box{" on" if on else ""}">{mark}</span>{inline(t.group(2))}'
 
 
@@ -320,5 +333,5 @@ def page(title: str, body: str, extra_head: str = "", scripts: tuple[str, ...] =
     tags = "".join(f"<script>{s}</script>" for s in js)
     return (f'<!doctype html>\n<html lang="ja"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            f'<meta http-equiv="Content-Security-Policy" content="{csp}">{HEAD_META}'
+            f'<meta http-equiv="Content-Security-Policy" content="{csp}">{HEAD_META}{font_style()}'
             f"<title>{html.escape(title)}</title>{extra_head}</head>\n<body><main>\n{body}\n</main>{tags}</body></html>\n")

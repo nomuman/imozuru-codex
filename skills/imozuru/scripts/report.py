@@ -137,7 +137,7 @@ blockquote{margin:0;padding-left:.9rem;border-left:3px solid var(--accent);white
 .ja{margin:.6rem 0 0;color:var(--sub)}
 .tag{font-size:.75rem;border:1px solid var(--sub);border-radius:4px;padding:0 .3rem;margin-right:.4rem}
 figcaption{margin-top:.6rem;font-size:.8rem;color:var(--sub);display:flex;flex-wrap:wrap;gap:.5rem}
-code{font-family:ui-monospace,"Cascadia Code",monospace;font-size:.78rem}
+code{font-size:.78rem}
 .mark{color:var(--accent)}
 details{margin-top:.5rem;font-size:.8rem}
 summary{overflow-wrap:anywhere;cursor:pointer;color:var(--sub);min-height:44px;padding:.6rem 0}
