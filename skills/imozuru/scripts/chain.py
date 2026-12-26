@@ -101,8 +101,8 @@ def search_title(key: str) -> list[dict]:
     return []
 
 
-def resolve(key: str) -> dict:
-    """DOI・OpenAlex ID・題名のどれからでも論文を1本引く。題名なら被引用の最も多い1本。
+def find_works(key: str) -> list[dict]:
+    """DOI・OpenAlex ID なら1本、題名なら候補をすべて返す。
 
     ID と DOI は API の道筋に入る。「?」や「../」を含む値で問い合わせの形を変えられないよう、
     ID は形を確かめ、DOI は「.」「..」の区切りを断ってから符号化して入れる。
@@ -112,13 +112,18 @@ def resolve(key: str) -> dict:
         wid = key.rstrip("/").rsplit("/", 1)[-1]
         if not WORK_ID.fullmatch(wid):
             raise SystemExit(f"OpenAlex の ID の形ではない: {clean(key)}")
-        return get(f"/works/{wid}", select=FIELDS)
+        return [get(f"/works/{wid}", select=FIELDS)]
     if key.startswith("10.") or "doi.org/" in key:
         doi = urllib.parse.unquote(key.split("doi.org/")[-1]) if "doi.org/" in key else key
         if any(part in {".", ".."} for part in doi.split("/")):
             raise SystemExit(f"DOI に「.」か「..」の区切りがある: {clean(key)}")
-        return get(f"/works/doi:{urllib.parse.quote(doi, safe='/')}", select=FIELDS)
-    hits = search_title(key)
+        return [get(f"/works/doi:{urllib.parse.quote(doi, safe='/')}", select=FIELDS)]
+    return search_title(key)
+
+
+def resolve(key: str) -> dict:
+    """引用をたどる起点を選ぶ。題名なら被引用の最も多い1本。"""
+    hits = find_works(key)
     if not hits:
         raise SystemExit(f"見つからない: {clean(key)}")
     return hits[0]
@@ -172,7 +177,7 @@ def main() -> int:
 
     if cmd == "find":
         # 題名のときは候補を全部見せる。どれが本体かを読み手が確かめられるように。
-        hits = [resolve(key)] if WORK_ID.fullmatch(key) or key.startswith("10.") or "/" in key else search_title(key)
+        hits = find_works(key)
         if not hits:
             print(f"候補なし: {clean(key)}（DOI で引き直すか、題名の語を減らす）")
         for w in hits:
