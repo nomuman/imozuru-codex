@@ -33,6 +33,10 @@ OLD_STATUS = {"付いた": "根拠あり", "一部だけ": "一部のみ", "付�
 # 前後に見せる行数。抜き書きがどんな流れの中にあったかを、ページの中で開いて確かめられるように。
 CONTEXT_LINES = 6
 
+# One-to-one translation keeps indexes aligned with the original quotation.
+NUMBER_WIDTHS = str.maketrans("０１２３４５６７８９，．＋－−", "0123456789,.+--")
+NUMBER = re.compile(r"(?:(?<![0-9])[+-])?(?:[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?|\.[0-9]+)")
+
 
 def norm(s: str) -> str:
     """照合用に空白・改行・箇条書きの印をそろえる。文字そのものは変えない。"""
@@ -72,9 +76,15 @@ def verify(src_dir: Path, q: dict) -> tuple[bool, list[str], int, int]:
     # （Yoshida 2008 で起きた）。抜き書きを「…」で区切れば、区切りごとに順に照らす。
     # 区切りはページにも「…」として残るので、省いたことが読む人に見える。
     pieces = [norm(p) for p in q["text"].split("…") if norm(p)]
+    # Never let a clipped number (112 -> 12) pass at either edge of a fragment.
+    cuts = set()
+    for match in NUMBER.finditer(region.translate(NUMBER_WIDTHS)):
+        cuts.update(range(match.start() + 1, match.end()))
     ok, pos = bool(pieces), 0
     for piece in pieces:
         at = region.find(piece, pos)
+        while at >= 0 and (at in cuts or at + len(piece) in cuts):
+            at = region.find(piece, at + 1)
         if at < 0:
             ok = False
             break
@@ -159,8 +169,7 @@ def main() -> int:
 
 def number_tokens(text: str) -> list[str]:
     """Look for matching digit strings, without treating them as measurements."""
-    normalized = text.translate(str.maketrans("０１２３４５６７８９，．", "0123456789,."))
-    return re.findall(r"[0-9]+(?:,[0-9]{3})*(?:[.][0-9]+)?", normalized)
+    return NUMBER.findall(text.translate(NUMBER_WIDTHS))
 
 
 def source_gaps(src: Path, claims: list[dict]) -> str:
