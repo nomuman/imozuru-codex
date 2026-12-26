@@ -15,6 +15,8 @@ This fork adds Codex instructions and optional autosave.
 
 **Take one paper away.** Open sample-paper.txt in the first panel of the example report. The blending question loses its only citation. The other claim still has a studio note. Can that note alone support “9 of 12”? Follow the link to check. No files are deleted.
 
+If a claim keeps another citation but loses its only quoted occurrence of a number, look for 「残る引用から消える数字」. Try 12 and 9 in the example. This checks digit strings in the original excerpts, folding full-width digits and punctuation. Check signs, units and meaning yourself.
+
 [Save the example HTML](https://github.com/nomuman/imozuru-codex/raw/refs/heads/main/examples/demo/report.html) and open it locally.
 
 Run `python3 skills/imozuru/scripts/report.py examples/demo` from the repo root, then open `examples/demo/report.html`. Look for 「この資料を外したら？」 below the title.

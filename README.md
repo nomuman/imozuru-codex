@@ -15,6 +15,8 @@
 
 **この論文がなかったら？** 見本の抜き書きで sample-paper.txt を開くと、ぼかしの論点だけが最後の引用を失います。残った制作メモで「12例中9例」まで言えるか、本文に戻ってみてください。
 
+資料を外しても別の引用が残るとき、その資料だけにあった論点中の数字を示します。見本では「12、9」。原文の抜粋と論点で数字の表記を比べ、全角の数字と小数点・カンマは半角にそろえます。訳文、単位、符号、意味の確認は含みません。同じ数字でも別の実験の値かもしれません。
+
 [HTMLの見本を保存](https://github.com/nomuman/imozuru-codex/raw/refs/heads/main/examples/demo/report.html)してブラウザで開けます。
 
 見本を作るには、リポジトリ直下で `python3 skills/imozuru/scripts/report.py examples/demo` を実行して `examples/demo/report.html` を開きます。

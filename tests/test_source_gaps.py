@@ -48,3 +48,28 @@ class SourceGapsTest(unittest.TestCase):
             result = subprocess.run(command, capture_output=True)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(output.read_text(encoding="utf-8"), page)
+
+    def test_losing_numbers_even_when_other_quotes_survive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder)
+            claims = [{"claim": "１２ cases, 9 improved, 20% or 7.5%? <script>", "quotes": [
+                {"file": "a", "text": "9 of 12 at 7.5%"},
+                {"file": "./a", "text": "12", "ja": "20%"},
+                {"file": "b", "text": "9 of 120 at 17.5%", "ja": "12 cases"},
+            ]}]
+            page = report.source_gaps(src, claims)
+            self.assertIn("残る引用から消える数字　12、7.5", page)
+            self.assertEqual(page.count("残る引用から消える数字"), 1)
+            self.assertNotIn("<script>", page)
+            claims[0]["quotes"].append({"file": "c", "text": "12 and 7.5"})
+            self.assertNotIn("残る引用から消える数字", report.source_gaps(src, claims))
+
+    def test_do_not_match_part_of_decimal_or_thousands(self):
+        with tempfile.TemporaryDirectory() as folder:
+            claims = [{"claim": "12,000 and 5", "quotes": [
+                {"file": "a", "text": "12,000 of 20,000. 17.5"},
+                {"file": "b", "text": "12 out of 100"},
+            ]}]
+            page = report.source_gaps(Path(folder), claims)
+            self.assertIn("残る引用から消える数字　12,000", page)
+            self.assertNotIn("12,000、5", page)

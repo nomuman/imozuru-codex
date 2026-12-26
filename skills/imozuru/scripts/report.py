@@ -157,18 +157,34 @@ def main() -> int:
     return run_page("extracts.json", build, "抜き書きを照合して report.html を作成します。")
 
 
+def number_tokens(text: str) -> list[str]:
+    """Look for matching digit strings, without treating them as measurements."""
+    normalized = text.translate(str.maketrans("０１２３４５６７８９，．", "0123456789,."))
+    return re.findall(r"[0-9]+(?:,[0-9]{3})*(?:[.][0-9]+)?", normalized)
+
+
 def source_gaps(src: Path, claims: list[dict]) -> str:
     """Show what loses its last quoted file, without inferring truth or independence."""
     sources = {}
     for index, claim in enumerate(claims, 1):
         files = {}
+        mentions = {token: set() for token in number_tokens(claim["claim"])}
         for q in claim.get("quotes", []):
             # Reuse one identity for repeated citations and aliases of the same file.
-            files.setdefault((src / q["file"]).resolve(), q["file"])
+            source = (src / q["file"]).resolve()
+            files.setdefault(source, q["file"])
+            for token in number_tokens(q.get("text", "")):
+                if token in mentions:
+                    mentions[token].add(source)
         for key, label in files.items():
             name, lost, remaining = sources.setdefault(key, (label, [], []))
             group = lost if len(files) == 1 else remaining
-            group.append(f'<li><a href="#claim-{index}">{esc(claim["claim"])}</a></li>')
+            hint = ""
+            if len(files) > 1:
+                dropped = [token for token, refs in mentions.items() if refs == {key}]
+                if dropped:
+                    hint = f'<p class="note">残る引用から消える数字　{esc("、".join(dropped))}（表記の照合のみ）</p>'
+            group.append(f'<li><a href="#claim-{index}">{esc(claim["claim"])}</a>{hint}</li>')
     if not sources:
         return ""
     parts = ['<section class="sheet"><h2>この資料を外したら？</h2>',
