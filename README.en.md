@@ -15,6 +15,8 @@ This fork adds Codex instructions and optional autosave.
 
 **Take one paper away.** Open sample-paper.txt in the first panel of the example report. The blending question loses its only citation. The other claim still has a studio note. Can that note alone support “9 of 12”? Follow the link to check. No files are deleted.
 
+[Save the example HTML](https://github.com/nomuman/imozuru-codex/raw/refs/heads/main/examples/demo/report.html) and open it locally.
+
 Run `python3 skills/imozuru/scripts/report.py examples/demo` from the repo root, then open `examples/demo/report.html`. Look for 「この資料を外したら？」 below the title.
 
 The [example](examples/demo/map.md) asks which shading layer to paint first. It includes a fictional [studio note](examples/demo/sources/sample-blog.md#L5-L6) and [comparison of two painting orders](examples/demo/sources/sample-paper.txt#L6-L8).

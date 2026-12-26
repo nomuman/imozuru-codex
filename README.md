@@ -15,6 +15,8 @@
 
 **この論文がなかったら？** 見本の抜き書きで sample-paper.txt を開くと、ぼかしの論点だけが最後の引用を失います。残った制作メモで「12例中9例」まで言えるか、本文に戻ってみてください。
 
+[HTMLの見本を保存](https://github.com/nomuman/imozuru-codex/raw/refs/heads/main/examples/demo/report.html)してブラウザで開けます。
+
 見本を作るには、リポジトリ直下で `python3 skills/imozuru/scripts/report.py examples/demo` を実行して `examples/demo/report.html` を開きます。
 
 [影を2色で塗る順番](examples/demo/map.md)を調べた架空の例です。暗い色を先に置くという[個人の記録](examples/demo/sources/sample-blog.md#L5-L6)を、[比較実験の結果](examples/demo/sources/sample-paper.txt#L6-L8)と読み比べられます。
