@@ -33,6 +33,10 @@ OLD_STATUS = {"付いた": "根拠あり", "一部だけ": "一部のみ", "付�
 # 前後に見せる行数。抜き書きがどんな流れの中にあったかを、ページの中で開いて確かめられるように。
 CONTEXT_LINES = 6
 
+# One-to-one translation keeps indexes aligned with the original quotation.
+NUMBER_WIDTHS = str.maketrans("０１２３４５６７８９，．＋－−", "0123456789,.+--")
+NUMBER = re.compile(r"(?:(?<![0-9])[+-])?(?:[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?|\.[0-9]+)")
+
 
 def norm(s: str) -> str:
     """照合用に空白・改行・箇条書きの印をそろえる。文字そのものは変えない。"""
@@ -72,9 +76,15 @@ def verify(src_dir: Path, q: dict) -> tuple[bool, list[str], int, int]:
     # （Yoshida 2008 で起きた）。抜き書きを「…」で区切れば、区切りごとに順に照らす。
     # 区切りはページにも「…」として残るので、省いたことが読む人に見える。
     pieces = [norm(p) for p in q["text"].split("…") if norm(p)]
+    # Never let a clipped number (112 -> 12) pass at either edge of a fragment.
+    cuts = set()
+    for match in NUMBER.finditer(region.translate(NUMBER_WIDTHS)):
+        cuts.update(range(match.start() + 1, match.end()))
     ok, pos = bool(pieces), 0
     for piece in pieces:
         at = region.find(piece, pos)
+        while at >= 0 and (at in cuts or at + len(piece) in cuts):
+            at = region.find(piece, at + 1)
         if at < 0:
             ok = False
             break
@@ -157,18 +167,33 @@ def main() -> int:
     return run_page("extracts.json", build, "抜き書きを照合して report.html を作成します。")
 
 
+def number_tokens(text: str) -> list[str]:
+    """Look for matching digit strings, without treating them as measurements."""
+    return NUMBER.findall(text.translate(NUMBER_WIDTHS))
+
+
 def source_gaps(src: Path, claims: list[dict]) -> str:
     """Show what loses its last quoted file, without inferring truth or independence."""
     sources = {}
     for index, claim in enumerate(claims, 1):
         files = {}
+        mentions = {token: set() for token in number_tokens(claim["claim"])}
         for q in claim.get("quotes", []):
             # Reuse one identity for repeated citations and aliases of the same file.
-            files.setdefault((src / q["file"]).resolve(), q["file"])
+            source = (src / q["file"]).resolve()
+            files.setdefault(source, q["file"])
+            for token in number_tokens(q.get("text", "")):
+                if token in mentions:
+                    mentions[token].add(source)
         for key, label in files.items():
             name, lost, remaining = sources.setdefault(key, (label, [], []))
             group = lost if len(files) == 1 else remaining
-            group.append(f'<li><a href="#claim-{index}">{esc(claim["claim"])}</a></li>')
+            hint = ""
+            if len(files) > 1:
+                dropped = [token for token, refs in mentions.items() if refs == {key}]
+                if dropped:
+                    hint = f'<p class="note">残る引用から消える数字　{esc("、".join(dropped))}（表記の照合のみ）</p>'
+            group.append(f'<li><a href="#claim-{index}">{esc(claim["claim"])}</a>{hint}</li>')
     if not sources:
         return ""
     parts = ['<section class="sheet"><h2>この資料を外したら？</h2>',
