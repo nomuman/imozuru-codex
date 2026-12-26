@@ -130,7 +130,7 @@ figcaption{margin-top:.6rem;font-size:.8rem;color:var(--sub);display:flex;flex-w
 code{font-family:ui-monospace,"Cascadia Code",monospace;font-size:.78rem}
 .mark{color:var(--accent)}
 details{margin-top:.5rem;font-size:.8rem}
-summary{cursor:pointer;color:var(--sub);min-height:44px;padding:.6rem 0}
+summary{overflow-wrap:anywhere;cursor:pointer;color:var(--sub);min-height:44px;padding:.6rem 0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem;line-height:1.6;max-height:22rem;overflow:auto;margin:.4rem 0 0}
 pre span{display:block}
 pre span.hit{background:var(--hit)}
@@ -157,6 +157,31 @@ def main() -> int:
     return run_page("extracts.json", build, "抜き書きを照合して report.html を作成します。")
 
 
+def source_gaps(src: Path, claims: list[dict]) -> str:
+    """Show what loses its last quoted file, without inferring truth or independence."""
+    sources = {}
+    for index, claim in enumerate(claims, 1):
+        files = {}
+        for q in claim.get("quotes", []):
+            # Reuse one identity for repeated citations and aliases of the same file.
+            files.setdefault((src / q["file"]).resolve(), q["file"])
+        for key, label in files.items():
+            name, lost, remaining = sources.setdefault(key, (label, [], []))
+            group = lost if len(files) == 1 else remaining
+            group.append(f'<li><a href="#claim-{index}">{esc(claim["claim"])}</a></li>')
+    if not sources:
+        return ""
+    parts = ['<section class="sheet"><h2>この資料を外したら？</h2>',
+             '<p class="note">最後の引用元を失う論点を先に表示します。別のファイルが残っても、独立した裏付けとは限りません。原文は削除しません。</p>']
+    for name, lost, remaining in sorted(sources.values(), key=lambda row: -len(row[1])):
+        parts.append(f'<details><summary><bdi>{esc(name)}</bdi>　引用が残らない論点 {len(lost)} 件</summary>')
+        for label, links in (("引用が残らない", lost), ("別のファイルにも引用あり", remaining)):
+            if links:
+                parts.append(f'<strong>{label}</strong><ul>{"".join(links)}</ul>')
+        parts.append('</details>')
+    return "".join(parts) + "</section>"
+
+
 def build(topic: Path, check_only: bool) -> int:
     data = json.loads((topic / "extracts.json").read_text(encoding="utf-8"))
     src = topic / "sources"
@@ -176,10 +201,11 @@ def build(topic: Path, check_only: bool) -> int:
     body = ['<section class="sheet">', f"<h1>{esc(data['title'])}</h1>",
             f'<p class="lead">{esc(data["question"])}</p>',
             "</section>"]
-    for c in data["claims"]:
+    body.append(source_gaps(src, data["claims"]))
+    for index, c in enumerate(data["claims"], 1):
         status = OLD_STATUS.get(c["status"], c["status"])
         cls = "status none" if status == "根拠なし" else "status"
-        body.append(f'<section class="sheet"><h2>{esc(c["claim"])}<span class="{cls}">{esc(status)}</span></h2>')
+        body.append(f'<section class="sheet" id="claim-{index}"><h2>{esc(c["claim"])}<span class="{cls}">{esc(status)}</span></h2>')
         if c.get("note"):
             body.append(f'<p class="note">{esc(c["note"])}</p>')
         for q in c.get("quotes", []):
