@@ -40,6 +40,28 @@ class KeyKindTests(unittest.TestCase):
             self.assertEqual(chain.resolve("What is exploratory search"), WORK)
         self.assertEqual(get.call_args.args[0], "/works")
 
+    def test_slash_in_a_title_keeps_all_candidates(self):
+        hits = [WORK, dict(WORK, id="https://openalex.org/W72", display_name="A/B testing")]
+        output = io.StringIO()
+        with patch.object(chain, "get", return_value={"results": hits}) as get, \
+                patch.object(sys, "argv", ["chain.py", "find", "A/B testing"]), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(chain.main(), 0)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(output.getvalue().splitlines(), [chain.row(w) for w in hits])
+
+    def test_slash_in_a_title_with_no_results_keeps_the_retry_hint(self):
+        output = io.StringIO()
+        with patch.object(chain, "get", return_value={"results": []}), \
+                patch.object(sys, "argv", ["chain.py", "find", "input/output"]), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(chain.main(), 0)
+        self.assertIn("候補なし", output.getvalue())
+
+    def test_doi_url_still_resolves_directly(self):
+        self.assertEqual(self.paths("find", "https://doi.org/10.1234/a%28b%29"),
+                         ["/works/doi:10.1234/a%28b%29"])
+
     def test_work_id_is_resolved_directly(self):
         self.assertEqual(self.paths("find", "W2073651707"), ["/works/W2073651707"])
         self.assertEqual(self.paths("find", "https://openalex.org/W2073651707"), ["/works/W2073651707"])
